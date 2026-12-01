@@ -416,6 +416,24 @@
   .dchip.due { color: var(--ds-warn); background: var(--ds-warn-bg); }
   .dchip.due.late { color: var(--ds-bad); background: var(--ds-bad-bg); }
   .dchip.none { color: var(--ds-faint); }
+  .dchip.exam { color: var(--ds-bad); background: var(--ds-bad-bg); }
+  .pill.paper { color: var(--ds-text); background: var(--ds-offline-bg); }
+  .item.ev.exam { box-shadow: inset 0 0 0 2px var(--ds-bad); }
+  .code-in { width: 96px !important; font-family: var(--ds-font-mono); }
+  .paper-box { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .paper-box summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  .paper-box .form { margin-top: 10px; }
+  .exam-card { margin-bottom: 16px; }
+  .exam-card .eh { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .exam-card h3 { margin: 0; font-size: 16px; color: var(--ds-text); }
+  .exam-card .when2 { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .exam-card .count { margin-left: auto; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .exam-card .count small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .exam-card .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+  .exam-card .stats b { display: block; font-size: 16px; color: var(--ds-text); font-variant-numeric: tabular-nums; }
+  .exam-card .link-row { font-size: 13px; color: var(--muted); margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .exam-card .link-row select { width: auto; }
+  .exams-past summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 8px 0; }
   .row.done .dchip { opacity: .7; }
   .row.done .tt > div:first-child { text-decoration: line-through; color: var(--muted); }
   .group-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 4px; }
@@ -519,6 +537,7 @@
     <button id="nav-today" onclick="showPanel('today')">Today</button>
     <button id="nav-week" onclick="showPanel('week')">Week</button>
     <button id="nav-tasks" onclick="showPanel('tasks')">Tasks</button>
+    <button id="nav-exams" onclick="showPanel('exams')">Exams</button>
     <button id="nav-reminders" onclick="showPanel('reminders')">Reminders</button>
     <button id="nav-subjects" onclick="showPanel('subjects')">Subjects</button>
     <button id="nav-settings" onclick="showPanel('settings')">Settings</button>
@@ -584,6 +603,13 @@
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button></div>
   <div class="bulk" id="bulk-bar" hidden></div>
   <div class="card" id="tasks-list"></div>
+</div>
+
+<!-- ═══════════════ EXAMS ═══════════════ -->
+<div id="panel-exams" class="panel">
+  <div class="toolbar"><h2>Exams</h2><span class="sub" id="exams-sub"></span><span class="grow"></span>
+    <button class="btn" onclick="loadExams(true)">Refresh</button></div>
+  <div id="exams-list"><div class="empty">Loading…</div></div>
 </div>
 
 <!-- ═══════════════ REMINDERS ═══════════════ -->
@@ -685,6 +711,14 @@
       <div></div>
       <div class="full"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="8000"></textarea></div>
     </div>
+    <details id="f-paper-box" class="paper-box">
+      <summary id="f-paper-sum">📄 Past paper</summary>
+      <div class="form">
+        <div><label for="f-paper">Past paper?</label><select id="f-paper"></select></div>
+        <div><label for="f-year">Year</label><input type="number" id="f-year" min="1950" max="2100" step="1"></div>
+        <div><label for="f-exam">For the exam</label><select id="f-exam"></select></div>
+      </div>
+    </details>
     <div class="dlg-actions">
       <button class="btn primary" type="submit">Save</button>
       <button class="btn" type="button" onclick="closeDlg()">Cancel</button>
@@ -727,6 +761,7 @@ const fmtDN   = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const fmtDM   = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 const fmtMonth = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fmtLong = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+const dayMonth = s => fmtDN.format(asDate(s)) + ' ' + fmtDM.format(asDate(s));
 const fmtShortDay = s => fmtDN.format(asDate(s)) + ' ' + asDate(s).getDate();
 function subjectOf(t) { return data.subjects.find(s => s.id === t.subject) || null; }
 function colourClass(t) { const s = subjectOf(t); return s ? 's' + s.colour : 'sx'; }
@@ -757,6 +792,11 @@ function dateChips(t, opts) {
   if (t.date && !o.noPlanned) {
     const p = el('span', 'dchip plan', '◷ ' + whenText(t)); p.title = 'Planned: the day you will do it'; box.append(p);
   } else if (!t.date && o.unplanned) box.append(el('span', 'dchip none', 'Not planned'));
+  const ex = !t.due && !t.done ? examOf(t) : null;
+  if (ex) {
+    const d = el('span', 'dchip due exam', '★ ' + ex.name + ' exam ' + dayMonth(ex.date));
+    d.title = 'The exam this past paper is for'; box.append(d);
+  }
   if (t.due && !(t.done && o.doneNoDue)) {
     const n = P.daysBetween(todayStr(), t.due);
     const d = el('span', 'dchip due' + (!t.done && n < 0 ? ' late' : ''), '⚑ ' + dueText(t));
@@ -799,6 +839,7 @@ async function load() {
     render();
     loadCalendar();
     loadGoogle();
+    loadExams();
   } catch (e) { toast('Could not load: ' + e.message, { bad: true }); }
 }
 
@@ -917,7 +958,7 @@ async function removeSample() {
 // ═══════════════════════════════════════════════════════════
 //  Navigation: the page is in the URL hash, so a reload stays put
 // ═══════════════════════════════════════════════════════════
-const PANELS = ['today', 'week', 'tasks', 'reminders', 'subjects', 'settings'];
+const PANELS = ['today', 'week', 'tasks', 'exams', 'reminders', 'subjects', 'settings'];
 function showPanel(name) {
   if (!PANELS.includes(name)) name = 'week';
   for (const p of PANELS) {
@@ -927,6 +968,7 @@ function showPanel(name) {
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if (name === 'week') { renderWeek(); scrollToWork(); }
   if (name === 'reminders') loadReminders();
+  if (name === 'exams') loadExams();
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -1143,9 +1185,9 @@ function renderWeek() {
     for (const it of items) {
       let n;
       if (it.kind === 'ev') {
-        n = el('div', 'item ev' + (it.e.free ? ' free' : '')); n.title = `${it.e.title} (${it.e.calendar}${it.e.free ? ', shown as free' : ''})`;
+        n = el('div', 'item ev' + (it.e.free ? ' free' : '') + (it.e.exam ? ' exam' : '')); n.title = `${it.e.title} (${it.e.calendar}${it.e.free ? ', shown as free' : ''})`;
         evColour(n, it.e);
-        n.append(el('div', 't', it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}`));
+        n.append(el('div', 't', (it.e.exam ? '★ ' : '') + it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}`));
       } else n = taskNode(it.t);
       place(n, it); col.append(n);
     }
@@ -1162,7 +1204,8 @@ function renderWeek() {
   // Free slots for the selected task, from today (or the first day shown) to its due date.
   if (sel && !sel.done && last >= today) {
     const from = first < today ? today : first;
-    const slots = P.suggestSlots(sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 7, buffer: buffer() })
+    const selEx = !sel.due ? examOf(sel) : null;
+    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 7, buffer: buffer() })
       .filter(s => !(s.date === sel.date && s.start === sel.start));
     for (const s of slots) {
       const col = body.querySelector(`.col[data-date="${s.date}"]`);
@@ -1600,6 +1643,21 @@ function openTask(id, preset) {
   for (const m of opts) len.append(new Option(P.fmtLength(m), m));
   len.value = t.minutes;
   $('f-notes').value = t.notes || '';
+  // Past paper fields: open when it is one.
+  const auto = P.looksLikePaper(t.title);
+  const pp = $('f-paper'); pp.innerHTML = '';
+  pp.append(new Option(`From the title (${auto ? 'yes' : 'no'})`, ''), new Option('Yes', 'yes'), new Option('No', 'no'));
+  pp.value = t.paper === true ? 'yes' : t.paper === false ? 'no' : '';
+  $('f-year').value = Number.isInteger(t.year) ? t.year : '';
+  $('f-year').placeholder = P.yearIn(t.title) || '';
+  const ex = $('f-exam'); ex.innerHTML = '';
+  const found = id ? P.examFor({ ...t, exam: undefined }, upcomingExams(), data.subjects) : null;
+  ex.append(new Option(found ? `Found: ${found.name}, ${fmtShortDay(found.date)}` : 'Found from subject or title', ''));
+  const names = [...new Set(upcomingExams().map(e => e.name))];
+  if (t.exam && !names.includes(t.exam)) names.push(t.exam);
+  for (const n of names) ex.append(new Option(n, n));
+  ex.value = t.exam || '';
+  $('f-paper-box').open = !!id && P.isPaper(t);
   $('dlg-delete').hidden = !id;
   $('dlg-split').hidden = !id || t.minutes < 30;
   $('task-dlg').showModal();
@@ -1614,6 +1672,9 @@ async function saveTaskForm(e) {
     title: $('f-title').value, subject: $('f-subject').value || null, due: $('f-due').value || null,
     date: $('f-date').value || null, minutes: Number($('f-len').value), notes: $('f-notes').value,
     start: start ? Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) : null,
+    paper: { yes: true, no: false }[$('f-paper').value] ?? null,
+    year: $('f-year').value ? Number($('f-year').value) : null,
+    exam: $('f-exam').value || null,
   };
   if (fields.start !== null && !fields.date) { toast('Pick a day for that time', { bad: true }); return false; }
   try {
@@ -1633,6 +1694,105 @@ async function saveTaskForm(e) {
 }
 function deleteFromDlg() { const id = dlgId; closeDlg(); deleteTask(id); }
 function splitFromDlg() { const id = dlgId; closeDlg(); splitTask(id); }
+
+// ═══════════════════════════════════════════════════════════
+//  Exams and past papers
+// ═══════════════════════════════════════════════════════════
+let exams = { list: [], demo: true, loaded: false, error: null };
+async function loadExams(fresh) {
+  try {
+    const r = await api('GET', '/api/exams?today=' + todayStr() + (fresh ? '&fresh=1' : ''));
+    exams = { list: r.exams || [], demo: r.demo, loaded: true, error: r.error || null };
+  } catch (e) { exams = { ...exams, loaded: true, error: e.message }; }
+  renderExams(); renderTasks(); renderToday(); renderWeek();
+}
+// Exams from today on, soonest first.
+function upcomingExams() { const t = todayStr(); return exams.list.filter(e => e.date >= t); }
+function examOf(t) { return P.examFor(t, upcomingExams(), data.subjects); }
+// A past paper's year, after its length in a task row.
+function paperMeta(t, meta) {
+  if (!P.isPaper(t)) return;
+  const y = P.paperYear(t);
+  meta.append(document.createTextNode(' '), el('span', 'pill paper', '📄 ' + (y || 'Past paper')));
+}
+async function addSubjectFromExam(ex) {
+  try {
+    const s = await api('POST', '/api/subjects', { name: ex.name, ...(ex.code ? { code: ex.code } : {}) });
+    data.subjects.push(s); render(); toast('Subject added: ' + s.name);
+  } catch (err) { toast(err.message, { bad: true }); }
+}
+function renderExams() {
+  const box = $('exams-list'); if (!box) return;
+  box.innerHTML = '';
+  if (!exams.loaded) { box.append(el('div', 'empty', 'Loading…')); return; }
+  const today = todayStr();
+  const up = upcomingExams(), past = exams.list.filter(e => e.date < today);
+  const papers = data.tasks.filter(t => P.isPaper(t));
+  $('exams-sub').textContent = up.length ? `${up.length} coming up` + (exams.demo ? ' (samples)' : '') : '';
+  if (exams.error) box.append(el('div', 'card', 'Could not read the calendar: ' + exams.error));
+  if (!up.length && !exams.error) {
+    box.append(el('div', 'card', exams.demo
+      ? 'Connect Google in Settings and your exams show up here: any calendar event whose title ends in "Exam", like "Rings Exam".'
+      : 'No exams coming up. Studytools looks for calendar events whose title ends in "Exam", like "Rings Exam", in the calendars shown on the Week page.'));
+  }
+  const used = new Set();
+  const card = ex => {
+    const c = el('div', 'card exam-card');
+    const sub = P.examSubject(ex, data.subjects);
+    const mine = papers.filter(t => { const e = P.examFor(t, up.length ? up : [ex], data.subjects); return e && e.id === ex.id; })
+      .sort((a, b) => (P.paperYear(a) || 0) - (P.paperYear(b) || 0));
+    for (const t of mine) used.add(t.id);
+    const n = P.daysBetween(today, ex.date);
+    const h = el('div', 'eh');
+    h.append(el('h3', '', '★ ' + ex.title),
+      el('span', 'when2', dayMonth(ex.date) + (Number.isInteger(ex.start) ? ', ' + P.fmtTime(ex.start) + ' to ' + P.fmtTime(ex.end) : '')
+        + (ex.location ? ' · ' + ex.location : '') + (ex.code ? ' · ' + ex.code : '')));
+    const cnt = el('span', 'count'); cnt.append(String(n), el('small', '', n === 1 ? ' day' : ' days'));
+    if (n >= 0) h.append(cnt);
+    c.append(h);
+    const done = mine.filter(t => t.done);
+    const studied = data.tasks.filter(t => sub && t.subject === sub.id && t.date && t.date >= today && t.date < ex.date && t.start !== null)
+      .reduce((s2, t) => s2 + t.minutes, 0);
+    const st = el('div', 'stats');
+    const stat = (label, value) => { const d = el('div', '', label); d.prepend(el('b', '', value)); st.append(d); };
+    stat('past papers done', `${done.length} of ${mine.length}`);
+    if (sub) stat('study planned before it', hours(studied));
+    c.append(st);
+    if (!sub) {
+      const lr = el('div', 'link-row', 'No subject has this exam\'s ' + (ex.code ? 'code' : 'name') + '.');
+      const add = el('button', 'btn small', 'Add "' + ex.name + '" as a subject'); add.onclick = () => addSubjectFromExam(ex);
+      lr.append(add);
+      const others = data.subjects.filter(s => !s.code);
+      if (ex.code && others.length) {
+        const sel = el('select'); sel.append(new Option('or give an existing subject this code…', ''));
+        for (const s of others) sel.append(new Option(s.name, s.id));
+        sel.onchange = () => sel.value && putSubject(sel.value, { code: ex.code });
+        lr.append(sel);
+      }
+      c.append(lr);
+    }
+    if (mine.length) for (const t of mine) c.append(taskRow(t, dateChips(t, { doneNoDue: true })));
+    else c.append(el('div', 'empty', 'No past papers found for it yet. A task counts when its title says "past paper" (or "PP", or "paper" and a year) and names this subject, its code, or has the subject set. You can also pick the exam on the task.'));
+    const addB = el('button', 'btn small', '+ Past paper');
+    addB.style.marginTop = '8px';
+    addB.onclick = () => openTask(null, { title: ex.name + ' past paper ', subject: sub ? sub.id : null, minutes: 120, paper: true, exam: ex.name });
+    c.append(addB);
+    return c;
+  };
+  for (const ex of up) box.append(card(ex));
+  const loose = papers.filter(t => !used.has(t.id) && !t.done);
+  if (loose.length) {
+    const c = el('div', 'card exam-card');
+    c.append(el('h3', '', 'Past papers with no exam coming up'));
+    for (const t of loose) c.append(taskRow(t, dateChips(t)));
+    box.append(c);
+  }
+  if (past.length) {
+    const d = el('details', 'exams-past'); d.append(el('summary', '', `Past exams (${past.length})`));
+    for (const ex of past.slice().reverse()) d.append(el('div', 'row', '★ ' + ex.title + ', ' + dayMonth(ex.date)));
+    box.append(d);
+  }
+}
 
 // ═══════════════════════════════════════════════════════════
 //  Today, Tasks, Subjects, Settings
@@ -1659,6 +1819,7 @@ function taskRow(t, when, pickable) {
   const s = subjectOf(t);
   if (s) meta.append(el('span', 'pill s' + s.colour, s.name), document.createTextNode(' '));
   meta.append(document.createTextNode(P.fmtLength(t.minutes)));
+  paperMeta(t, meta);
   tt.append(el('div', '', t.title), meta);
   r.append(c, tt, when instanceof Node ? when : el('div', 'when', when));
   return r;
@@ -1816,9 +1977,13 @@ function renderSubjects() {
       const b = el('button', `swatch s${c}${c === s.colour ? ' on' : ''}`); b.setAttribute('aria-label', 'Colour ' + (c + 1));
       b.onclick = () => putSubject(s.id, { colour: c }); sw.append(b);
     }
+    const code = el('input'); code.type = 'text'; code.value = s.code || ''; code.maxLength = 12; code.placeholder = 'Code';
+    code.className = 'code-in'; code.title = 'Module code, e.g. MAT2113: links the subject to its exam';
+    code.setAttribute('aria-label', 'Module code');
+    code.onchange = () => putSubject(s.id, { code: code.value.trim() || null });
     const n = data.tasks.filter(t => t.subject === s.id && !t.done).length;
     const del = el('button', 'btn small danger', 'Delete'); del.onclick = () => delSubject(s.id);
-    r.append(sw, name, el('span', 'muted', `${n} open`), del);
+    r.append(sw, name, code, el('span', 'muted', `${n} open`), del);
     box.append(r);
   }
 }
@@ -2100,7 +2265,7 @@ function renderSettings() {
 function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
-  renderToday(); renderWeek(); renderTasks(); renderSubjects(); renderSettings();
+  renderToday(); renderWeek(); renderTasks(); renderExams(); renderSubjects(); renderSettings();
 }
 
 // Other tabs and devices: re-fetch when the server says something changed

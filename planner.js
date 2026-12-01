@@ -85,6 +85,16 @@
     if (t.start !== null && t.start + t.minutes > 24 * 60) t.minutes = 24 * 60 - t.start;
     if (has('done')) t.done = input.done === true;
     if (has('sample')) t.sample = input.sample === true;
+    // Past papers: your own yes/no, year, which exam.
+    if (has('paper')) { if (input.paper === true || input.paper === false) t.paper = input.paper; else delete t.paper; }
+    if (has('year')) {
+      if (input.year === null || input.year === '') delete t.year;
+      else if (Number.isInteger(input.year) && input.year >= 1950 && input.year <= 2100) t.year = input.year;
+      else throw new Error('The year is not a year');
+    }
+    if (has('exam')) {
+      if (typeof input.exam === 'string' && input.exam.trim()) t.exam = input.exam.trim().slice(0, 200); else delete t.exam;
+    }
     return t;
   }
 
@@ -189,9 +199,9 @@
   // Sample subjects and tasks, relative to `today`, for trying the app out.
   function sampleData(today) {
     const subjects = [
-      { id: 'sample-calc', name: 'Calculus', colour: 0, sample: true },
+      { id: 'sample-calc', name: 'Calculus', colour: 0, sample: true, code: 'MAT1801' },
       { id: 'sample-ds', name: 'Data structures', colour: 1, sample: true },
-      { id: 'sample-phys', name: 'Physics', colour: 2, sample: true },
+      { id: 'sample-phys', name: 'Physics', colour: 2, sample: true, code: 'PHY1101' },
       { id: 'sample-writing', name: 'Academic writing', colour: 3, sample: true },
     ];
     const T = (title, subject, due, date, start, minutes) => ({
@@ -207,11 +217,74 @@
       T('Problem sheet 4 (part 2)', 'sample-calc', 3, null, null, 90),
       T('Pendulum lab report (part 2)', 'sample-phys', 6, null, null, 180),
       T('Revise lecture 7 notes', 'sample-calc', null, null, null, 60),
+      // Past papers, linked to the sample exams by subject.
+      { ...T('Calculus past paper 2022', 'sample-calc', null, -2, 9 * 60, 120), done: true },
+      T('Calculus past paper 2023', 'sample-calc', null, null, null, 120),
+      T('Calculus past paper 2024', 'sample-calc', null, null, null, 120),
+      T('Physics past paper 2024', 'sample-phys', null, null, null, 120),
     ];
     return { subjects, tasks };
   }
 
-  return { SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
+  // ---------------------------------------------------------------------------
+  // Exams and past papers
+  // ---------------------------------------------------------------------------
+  // An exam is a calendar event whose title ends in "exam" ("Rings Exam") or
+  // starts with "Exam:". Its name is the title without that word.
+  const EXAM_END = /[\s:–-]*\b(exam|examination)\s*$/i, EXAM_START = /^\s*(exam|examination)\s*[:–-]\s*/i;
+  function isExamTitle(title) { return EXAM_END.test(title || '') || EXAM_START.test(title || ''); }
+  function examName(title) { return String(title || '').replace(EXAM_END, '').replace(EXAM_START, '').trim(); }
+  // A university module code such as MAT2113 or CPS 1002, upper case without the space.
+  function moduleCode(text) {
+    const m = /\b([A-Za-z]{3})\s?(\d{4})\b/.exec(text || '');
+    return m && /[A-Z]{3}/.test(m[1]) ? (m[1] + m[2]).toUpperCase() : null;
+  }
+  const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // "past paper", "exam paper", "PP", or "paper" with a year ("Rings paper 2023") in a title.
+  function looksLikePaper(title) {
+    const x = title || '';
+    return /\b(past|exam)\s*papers?\b|\bpp\b/i.test(x) || (/\bpapers?\b/i.test(x) && yearIn(x) !== null);
+  }
+  function yearIn(title) { const m = /\b(19[5-9]\d|20\d\d)\b/.exec(title || ''); return m ? Number(m[1]) : null; }
+  // Is this task a past paper? Your own yes/no on the task wins over the title.
+  function isPaper(t) { return t.paper === true || (t.paper !== false && looksLikePaper(t.title)); }
+  function paperYear(t) { return Number.isInteger(t.year) ? t.year : yearIn(t.title); }
+
+  // The subject an exam belongs to: the one with its module code, else the
+  // one whose name is the exam's name.
+  function examSubject(exam, subjects) {
+    const subs = subjects || [];
+    return (exam.code && subs.find(s => s.code && s.code === exam.code))
+      || subs.find(s => norm(s.name) === norm(exam.name)) || null;
+  }
+  // The exam a past paper is for, from `exams` (soonest first, today on):
+  // the one named on the task, else the next one of its subject, else the
+  // next one whose code or name is in its title.
+  function examFor(t, exams, subjects) {
+    if (!isPaper(t)) return null;
+    const list = exams || [];
+    if (t.exam) return list.find(e => norm(e.name) === norm(t.exam)) || null;
+    if (t.subject) {
+      const e = list.find(x => { const s = examSubject(x, subjects); return s && s.id === t.subject; });
+      if (e) return e;
+    }
+    const title = norm(t.title), code = moduleCode(t.title);
+    return list.find(e => code && e.code === code)
+      || list.find(e => e.name && (' ' + title + ' ').includes(' ' + norm(e.name) + ' ')) || null;
+  }
+  // Sample exams for trying the app out: in 3 and 5 weeks.
+  function sampleExams(today) {
+    return [
+      { id: 'sample-exam-calc', title: 'Calculus Exam', date: addDays(today, 23), start: 8 * 60 + 30, end: 10 * 60 + 35,
+        calendar: 'Uni', location: 'Main hall', code: 'MAT1801' },
+      { id: 'sample-exam-phys', title: 'Physics Exam', date: addDays(today, 34), start: 10 * 60, end: 12 * 60 + 5,
+        calendar: 'Uni', location: 'Auditorium', code: 'PHY1101' },
+    ].map(e => ({ ...e, name: examName(e.title), exam: true }));
+  }
+
+  return { isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+           sampleExams,
+           SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,
            sanitizeTask, splitTask, busyOn, freeOn, suggestSlots, sampleEvents, sampleData };
 });

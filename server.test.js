@@ -144,3 +144,17 @@ test('bulk: change many tasks at once, all or nothing, and delete many', async (
   d = (await j('GET', '/api/data')).body;
   assert.ok(!d.tasks.some(t => t.id === a.id || t.id === b.id));
 });
+
+test('exams: sample exams until Google is connected, and subjects take a module code', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const r = await j('GET', '/api/exams?today=2026-12-01');
+  assert.strictEqual(r.status, 200);
+  const b = r.body;
+  assert.ok(b.demo && b.exams.length === 2 && b.exams.every(e => e.exam && e.name && e.code));
+  assert.strictEqual((await j('GET', '/api/exams')).status, 400);
+  const s = (await j('POST', '/api/subjects', { name: 'Rings', code: 'mat 2113' })).body;
+  assert.strictEqual(s.code, 'MAT2113');
+  assert.strictEqual((await j('PUT', '/api/subjects/' + s.id, { code: 'nope' })).status, 400);
+  const s2 = (await j('PUT', '/api/subjects/' + s.id, { code: null })).body;
+  assert.ok(!('code' in s2));
+});

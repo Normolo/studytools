@@ -101,3 +101,27 @@ test('time kept clear around events is not free, and no slot is suggested in it'
   const s = P.suggestSlots({ id: 'n', minutes: 60 }, two, [], { from: '2026-12-02', days: 1, buffer: 30 });
   assert.deepStrictEqual(s, [{ date: '2026-12-02', start: 480, minutes: 60 }]);
 });
+
+test('exams and past papers: found and linked', () => {
+  assert.ok(P.isExamTitle('Rings Exam') && P.isExamTitle('Exam: Rings') && !P.isExamTitle('Movie GC post exam pv'));
+  assert.strictEqual(P.examName('Linear Algebra 1 Exam'), 'Linear Algebra 1');
+  assert.strictEqual(P.moduleCode('Faculty of Science exam. Code: MAT2212 Type'), 'MAT2212');
+  assert.strictEqual(P.moduleCode('in 2023 we'), null);
+  assert.ok(P.isPaper({ title: 'Rings past paper 2023' }) && P.isPaper({ title: 'PP Rings' }) && !P.isPaper({ title: 'Read the paper' }));
+  assert.ok(!P.isPaper({ title: 'Rings past paper 2023', paper: false }) && P.isPaper({ title: 'Mock', paper: true }));
+  const exams = [
+    { id: 'a', name: 'Rings', code: 'MAT2113', date: '2027-01-27' },
+    { id: 'b', name: 'Linear Algebra 1', code: 'MAT2112', date: '2027-01-30' },
+  ];
+  const subjects = [{ id: 's1', name: 'Algebra', code: 'MAT2112' }];
+  assert.strictEqual(P.examFor({ title: 'Rings past paper 2023' }, exams, []).id, 'a');               // by name in title
+  assert.strictEqual(P.examFor({ title: 'MAT2112 PP 2022' }, exams, []).id, 'b');                     // by code in title
+  assert.strictEqual(P.examFor({ title: 'Past paper 2021', subject: 's1' }, exams, subjects).id, 'b'); // by subject code
+  assert.strictEqual(P.examFor({ title: 'Past paper 2021', exam: 'Rings' }, exams, subjects).id, 'a');  // picked by hand
+  assert.strictEqual(P.examFor({ title: 'Rings notes' }, exams, []), null);                           // not a paper
+  const t = P.sanitizeTask({ title: 'Rings PP 2023', year: 2023, paper: true, exam: 'Rings' }, null);
+  assert.deepStrictEqual([t.year, t.paper, t.exam], [2023, true, 'Rings']);
+  assert.throws(() => P.sanitizeTask({ title: 'x', year: 12 }, null));
+  const u = P.sanitizeTask({ paper: null, year: null, exam: '' }, t);
+  assert.ok(!('paper' in u) && !('year' in u) && !('exam' in u));
+});

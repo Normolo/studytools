@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const Planner = require('./planner.js');
 
 const SCOPES = [
   'openid', 'email',
@@ -285,6 +286,13 @@ function eventPieces(ev, tz, calendarName, calendarId, colour, palette) {
   if ((ev.attendees || []).some(a => a.self && a.responseStatus === 'declined')) return [];
   const base = { title: ev.summary || '(No title)', calendar: calendarName, free: ev.transparency === 'transparent',
                  colour: (ev.colorId && palette && palette[ev.colorId]) || colour || null };
+  // Exams ("Rings Exam"): their name, module code (title or description) and room.
+  if (Planner.isExamTitle(base.title)) {
+    base.exam = true;
+    base.name = Planner.examName(base.title);
+    base.code = Planner.moduleCode(base.title) || Planner.moduleCode(String(ev.description || '').slice(0, 2000));
+    if (ev.location) base.location = String(ev.location).slice(0, 200);
+  }
   const id = `${calendarId}/${ev.id}`;
   const out = [];
   if (ev.start.date) {                                  // all day; Google's end date is the day after

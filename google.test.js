@@ -304,3 +304,12 @@ test('event pieces stay right across a daylight saving change', () => {
   assert.deepStrictEqual(Google.eventPieces(ev, 'Europe/Malta', 'Cal', 'c').map(p => [p.date, p.start, p.end]),
     [['2026-10-24', 1200, 1440], ['2026-10-25', 0, 1440], ['2026-10-26', 0, 600]]);
 });
+
+test('an exam event carries its name, module code and room', () => {
+  const ev = { id: 'x', summary: 'Rings Exam', location: 'MP216', description: 'Faculty of Science exam. Code: MAT2113 Type: Pen',
+               start: { dateTime: '2027-01-27T08:30:00+01:00' }, end: { dateTime: '2027-01-27T10:35:00+01:00' } };
+  const [p] = Google.eventPieces(ev, 'Europe/Malta', 'UM BB', 'c');
+  assert.deepStrictEqual([p.exam, p.name, p.code, p.location, p.date, p.start], [true, 'Rings', 'MAT2113', 'MP216', '2027-01-27', 510]);
+  const [q] = Google.eventPieces({ ...ev, summary: 'Rings' }, 'Europe/Malta', 'UM BB', 'c');
+  assert.ok(!q.exam && !('code' in q));
+});

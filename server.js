@@ -234,6 +234,15 @@ function sanitizeSubject(input, prev, d) {
   if (d.subjects.some(x => x.id !== (prev && prev.id) && x.name.toLowerCase() === s.name.toLowerCase())) {
     throw new Error('There is already a subject with that name');
   }
+  if (input.code !== undefined) {
+    // The module code (MAT2113): it links the subject to its exam.
+    if (input.code === null || input.code === '') delete s.code;
+    else {
+      const c = typeof input.code === 'string' ? Planner.moduleCode(input.code.toUpperCase()) : null;
+      if (!c || c !== input.code.replace(/\s/g, '').toUpperCase()) throw new Error('A module code is like MAT2113');
+      s.code = c;
+    }
+  }
   return s;
 }
 
@@ -807,6 +816,27 @@ async function handle(req, res) {
       events = events.filter(e => e.date >= from && e.date <= to);
     }
     return send(res, 200, { demo: true, from, to, events });
+  }
+
+  // ---- Exams: calendar events called "… Exam", from 60 days ago to 240 days on.
+  if (method === 'GET' && p === '/api/exams') {
+    const today = url.searchParams.get('today');
+    if (!Planner.validDate(today)) return send(res, 400, { error: 'today must be a date (YYYY-MM-DD)' });
+    const d = loadData();
+    const g = Google.status();
+    if (g.connected && g.calendarAccess) {
+      try {
+        if (url.searchParams.get('fresh') === '1') Google.forget();
+        const from = Planner.addDays(today, -60);
+        const r = await Google.events(from, 300, d.settings.calendarChoice);
+        const exams = r.events.filter(e => e.exam).sort((a, b) => a.date.localeCompare(b.date) || (a.start || 0) - (b.start || 0));
+        return send(res, 200, { demo: false, exams });
+      } catch (e) {
+        if (!e.needsReconnect) log('warn', 'Google Calendar read failed', e.message);
+        return send(res, 200, { demo: false, exams: [], error: e.message, needsReconnect: !!e.needsReconnect });
+      }
+    }
+    return send(res, 200, { demo: true, exams: d.settings.sampleCalendar !== false ? Planner.sampleExams(today) : [] });
   }
 
   // ---- Sample data ---------------------------------------------------------

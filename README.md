@@ -331,6 +331,29 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 ---
 
+## Exams and past papers
+
+- **Exams come from your calendar.** Any event in the calendars shown on the Week page whose
+  title ends in "Exam" (like "Rings Exam") or starts with "Exam:" is an exam. Its name is the
+  title without that word. Its module code (MAT2113) is taken from the title or the
+  description, and its room from the location. Nothing is written to Google Calendar. On
+  the Week view an exam has a red outline and a ★.
+- **Subjects can have a module code** (Subjects page). An exam belongs to the subject with
+  its code, else to the subject with its name. The Exams page offers to add a missing one.
+- **A past paper is a task** whose title says "past paper", "exam paper" or "PP", or "paper"
+  with a year ("Rings paper 2023"). Its year comes from the title. The task dialog's
+  "Past paper" part can say yes or no by hand, set the year, or pick the exam.
+- **Each paper is linked to an exam**: the one picked on the task, else the next exam of the
+  task's subject, else the next exam whose code or name is in the title. Until you set your
+  own deadline, the exam day is shown as the paper's deadline (★ Rings exam Wed 27 Jan),
+  and suggested slots stop the day before the exam.
+- **The Exams page** shows each exam coming up with a countdown, papers done (1 of 3) and
+  the study planned for its subject before it, then its papers by year. "+ Past paper"
+  adds one. Papers with no exam coming up are listed under the exams, and past exams fold
+  away at the bottom.
+- Studytools doesn't plan papers by itself: you drag them onto the week, or pick one to see
+  suggested slots.
+
 ## Google Tasks
 
 **Study tasks** sync both ways with the list picked in Settings, about a minute after a
@@ -389,10 +412,11 @@ them in Google, and keeps nothing of its own.
 | POST | `/api/google/disconnect` | Forget the sign-in here and revoke it at Google |
 | POST | `/api/tasks` | Add a task: `title`, `notes`, `subject`, `due`, `date` (the planned day), `start` (minutes after midnight), `minutes` (length) |
 | POST | `/api/tasks/bulk` | Many at once, all or nothing: `{update: [{id, patch}], delete: [id]}` → `{updated, deleted}` |
-| PUT | `/api/tasks/:id` | Change any of those fields, or `done` |
+| PUT | `/api/tasks/:id` | Change any of those fields, or `done`; for past papers `paper` (true, false or null for "from the title"), `year`, `exam` (an exam's name, or null to find it) |
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
-| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5). Deleting one keeps its tasks |
+| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null). Deleting one keeps its tasks |
+| GET | `/api/exams?today=YYYY-MM-DD` | Exams (events called "… Exam") from 60 days before `today` to 240 after: `{demo, exams: [{id, title, name, code, date, start, end, location, calendar}]}`; sample exams until Google is connected |
 | GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Events of the shown Google calendars, per day (`start`/`end` in minutes, or `allDay`; `free` when marked free), cached for a minute (`&fresh=1` skips it). Sample events (`demo: true`) until Google is connected |
 | POST, DELETE | `/api/sample` | Add (`{today}`) or remove the sample tasks and subjects |
 | GET | `/api/events` | Server-sent events: `change` after every save, so other tabs re-fetch |
@@ -414,6 +438,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.6.0 — 2026-12-01
+- Exams and past papers: exams are read from your calendar ("Rings Exam"), past papers are
+  tasks spotted by their title and linked to their exam, and a new Exams page shows each
+  exam's countdown and papers. Subjects can have a module code. No automatic planning.
 
 ### v0.5.5 — 2026-12-01
 - The planned day and the deadline look different everywhere: ◷ planned day and time in
