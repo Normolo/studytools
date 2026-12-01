@@ -87,3 +87,17 @@ test('a done task still takes up its time: marking it done frees nothing', () =>
   assert.deepStrictEqual(P.busyOn('2026-12-01', [], [t]), [[600, 660]]);
   assert.ok(!P.freeOn('2026-12-01', [], [t]).some(([a, b]) => a < 660 && b > 600));
 });
+
+test('time kept clear around events is not free, and no slot is suggested in it', () => {
+  const ev = [{ date: '2026-12-02', start: 600, end: 660 }];           // 10:00 to 11:00
+  assert.deepStrictEqual(P.freeOn('2026-12-02', ev, [], { from: 540, to: 720 }), [[540, 600], [660, 720]]);
+  assert.deepStrictEqual(P.freeOn('2026-12-02', ev, [], { from: 540, to: 720, buffer: 30 }), [[540, 570], [690, 720]]);
+  // A one-hour gap between two events leaves no free time with a 30-minute buffer.
+  const two = [...ev, { date: '2026-12-02', start: 720, end: 780 }];
+  assert.deepStrictEqual(P.freeOn('2026-12-02', two, [], { from: 660, to: 720, buffer: 30 }), []);
+  // Tasks get no buffer; free events none either.
+  const task = { id: 'x', date: '2026-12-02', start: 900, minutes: 60 };
+  assert.deepStrictEqual(P.busyOn('2026-12-02', [{ date: '2026-12-02', start: 480, end: 540, free: true }], [task], null, 30), [[900, 960]]);
+  const s = P.suggestSlots({ id: 'n', minutes: 60 }, two, [], { from: '2026-12-02', days: 1, buffer: 30 });
+  assert.deepStrictEqual(s, [{ date: '2026-12-02', start: 480, minutes: 60 }]);
+});

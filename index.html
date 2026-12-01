@@ -296,6 +296,8 @@
     background-image: linear-gradient(var(--border) 1px, transparent 1px),
                       linear-gradient(color-mix(in srgb, var(--ds-border) 45%, transparent) 1px, transparent 1px);
     background-size: 100% var(--hour), 100% calc(var(--hour) / 2); background-position: 0 0, 0 calc(var(--hour) / 2); }
+  .col .buf { position: absolute; left: 0; right: 0; pointer-events: none;
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ds-faint) 16%, transparent) 0 4px, transparent 4px 9px); }
   .col.today { background-color: color-mix(in srgb, var(--accent) 5%, transparent); }
   .item { position: absolute; left: 3px; right: 3px; border-radius: var(--ds-radius-sm); padding: 3px 6px; font-size: 12px;
     overflow: hidden; line-height: 1.3; user-select: none; }
@@ -618,6 +620,15 @@
         </select></div>
     </div>
     <div class="card">
+      <h3>Planning</h3>
+      <div class="srow"><label for="s-buffer">Time kept clear around events</label>
+        <select id="s-buffer" onchange="saveSettings({ eventBuffer: Number(this.value) })">
+          <option value="0">None</option><option value="15">15 minutes</option><option value="30">30 minutes</option>
+          <option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
+        </select></div>
+      <p class="hint">Before and after each calendar event, for getting there and back. It is not counted as free time and no task is suggested in it.</p>
+    </div>
+    <div class="card">
       <h3>Google account</h3>
       <div id="g-card"><p class="hint">Checking…</p></div>
     </div>
@@ -919,6 +930,8 @@ function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % THEME
 // ═══════════════════════════════════════════════════════════
 const narrow = window.matchMedia('(max-width: 720px)');
 function dayCount() { return narrow.matches ? 3 : 7; }
+// Minutes kept clear before and after each calendar event (Settings, Planning).
+function buffer() { const b = data.settings.eventBuffer; return Number.isInteger(b) ? b : 30; }
 function defaultAnchor() { return dayCount() === 7 ? P.weekStart(todayStr(), data.settings.weekStartsOn) : todayStr(); }
 const monthOf = d => d.slice(0, 8) + '01';
 function addMonths(m, n) {
@@ -1067,7 +1080,7 @@ function renderWeek() {
     const dayEvents = events.filter(e => e.date === d);
     const busy = P.busyOn(d, dayEvents, []).reduce((s, [a, b]) => s + inWin(a, b), 0);
     const study = data.tasks.filter(t => t.date === d && t.start !== null).reduce((s, t) => s + inWin(t.start, t.start + t.minutes), 0);
-    const free = P.freeOn(d, dayEvents, data.tasks).reduce((s, [a, b]) => s + b - a, 0);
+    const free = P.freeOn(d, dayEvents, data.tasks, { buffer: buffer() }).reduce((s, [a, b]) => s + b - a, 0);
     busyTot += busy; studyTot += study; freeTot += free;
     const load = el('div', 'load'); load.title = 'Busy, study and free time, 8:00 to 22:00';
     const lb = el('i', 'b'); lb.style.width = busy / win * 100 + '%';
@@ -1091,6 +1104,17 @@ function renderWeek() {
     // Body: the day's column.
     const col = el('div', 'col' + (d === today ? ' today' : ''));
     col.dataset.date = d;
+    // Time kept clear around events (getting there and back), lightly striped.
+    const buf = buffer();
+    if (buf) for (const e of dayEvents) {
+      if (e.allDay || e.free || !Number.isInteger(e.start) || !Number.isInteger(e.end)) continue;
+      for (const [a, b] of [[e.start - buf, e.start], [e.end, e.end + buf]]) {
+        const lo = Math.max(0, a), hi = Math.min(24 * 60, b);
+        if (hi <= lo) continue;
+        const band = el('div', 'buf'); band.style.top = minToPx(lo) + 'px'; band.style.height = minToPx(hi) - minToPx(lo) + 'px';
+        band.title = 'Kept clear: getting to and from ' + e.title; col.append(band);
+      }
+    }
     const items = layOut([
       ...dayEvents.filter(e => !e.allDay).map(e => ({ kind: 'ev', e, start: e.start, end: Math.max(e.end, e.start + 15) })),
       ...data.tasks.filter(t => t.date === d && t.start !== null).map(t => ({ kind: 'task', t, start: t.start, end: t.start + t.minutes })),
@@ -1117,7 +1141,7 @@ function renderWeek() {
   // Free slots for the selected task, from today (or the first day shown) to its due date.
   if (sel && !sel.done && last >= today) {
     const from = first < today ? today : first;
-    const slots = P.suggestSlots(sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 7 })
+    const slots = P.suggestSlots(sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 7, buffer: buffer() })
       .filter(s => !(s.date === sel.date && s.start === sel.start));
     for (const s of slots) {
       const col = body.querySelector(`.col[data-date="${s.date}"]`);
@@ -1147,7 +1171,7 @@ function renderMonth(days, events, today) {
     const cell = el('div', 'mc' + (inMonth(d) ? '' : ' out') + (d === today ? ' today' : ''));
     cell.dataset.date = d;
     const dayEvents = events.filter(e => e.date === d);
-    const free = P.freeOn(d, dayEvents, data.tasks).reduce((s, [a, b]) => s + b - a, 0);
+    const free = P.freeOn(d, dayEvents, data.tasks, { buffer: buffer() }).reduce((s, [a, b]) => s + b - a, 0);
     if (inMonth(d)) {
       busyTot += P.busyOn(d, dayEvents, []).reduce((s, [a, b]) => s + inWin(a, b), 0);
       studyTot += data.tasks.filter(t => t.date === d && t.start !== null).reduce((s, t) => s + inWin(t.start, t.start + t.minutes), 0);
@@ -2038,6 +2062,7 @@ function googleReturn() {
 
 function renderSettings() {
   $('s-week-start').value = String(data.settings.weekStartsOn ?? 1);
+  $('s-buffer').value = String(buffer());
   $('s-sample-cal').value = data.settings.sampleCalendar === false ? 'off' : 'on';
   $('s-sample-row').hidden = !!(google && google.connected && google.calendarAccess);
   const hasSample = data.tasks.some(t => t.sample);

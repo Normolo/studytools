@@ -105,10 +105,15 @@
 
   // The busy intervals of one day, [start, end) in minutes, merged and sorted:
   // calendar events (timed ones not marked free) and timed tasks, except `skipId`.
-  function busyOn(date, events, tasks, skipId) {
+  // `buffer` minutes before and after each event count as busy too: getting
+  // there and back (tasks get none, they are done where you already are).
+  function busyOn(date, events, tasks, skipId, buffer) {
     const iv = [];
+    const pad = Number.isInteger(buffer) && buffer > 0 ? buffer : 0;
     for (const e of events || []) {
-      if (e.date === date && !e.free && Number.isInteger(e.start) && Number.isInteger(e.end)) iv.push([e.start, e.end]);
+      if (e.date === date && !e.free && Number.isInteger(e.start) && Number.isInteger(e.end)) {
+        iv.push([Math.max(0, e.start - pad), Math.min(24 * 60, e.end + pad)]);
+      }
     }
     for (const t of tasks || []) {
       // Done tasks too: the time was spent on them, so it is not free.
@@ -125,13 +130,14 @@
     return out;
   }
 
-  // Free gaps of one day between `from` and `to` (default 8:00 to 22:00).
+  // Free gaps of one day between `from` and `to` (default 8:00 to 22:00),
+  // keeping `buffer` minutes clear around each event.
   function freeOn(date, events, tasks, opts) {
     const o = opts || {};
     const from = o.from !== undefined ? o.from : DAY_START, to = o.to !== undefined ? o.to : DAY_END;
     const gaps = [];
     let t = from;
-    for (const [a, b] of busyOn(date, events, tasks, o.skipId)) {
+    for (const [a, b] of busyOn(date, events, tasks, o.skipId, o.buffer)) {
       if (b <= t) continue;
       if (a >= to) break;
       if (a > t) gaps.push([t, Math.min(a, to)]);
@@ -153,7 +159,7 @@
     for (let d = from; d <= last && out.length < limit; d = addDays(d, 1)) {
       const earliest = d === o.today && Number.isInteger(o.nowMin)
         ? Math.ceil(o.nowMin / SNAP) * SNAP : DAY_START;
-      for (const [a, b] of freeOn(d, events, tasks, { skipId: task.id, from: Math.max(DAY_START, earliest) })) {
+      for (const [a, b] of freeOn(d, events, tasks, { skipId: task.id, from: Math.max(DAY_START, earliest), buffer: o.buffer })) {
         const start = Math.ceil(a / SNAP) * SNAP;
         if (b - start >= task.minutes) { out.push({ date: d, start, minutes: task.minutes }); break; }
       }

@@ -52,7 +52,7 @@ test('healthz is ok on a fresh install', async () => {
 test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned' });
+  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30 });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));

@@ -19,6 +19,8 @@ the sync is in, the Google Task's date is the day you plan to do it.
 - **Week** shows your whole week: your calendar's events in grey (read only), your
   planned tasks in their subject's colour, and each day's due dates as ⚑ flags. Each day
   says how much of 8:00 to 22:00 is still free, with a bar of busy, study and free time.
+  The 30 minutes before and after each event (striped) are kept clear for getting there
+  and back: not free, and no slot is suggested in them. Settings → Planning sets how long.
 - **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
   and dashed blocks show the first free slot long enough for it on each day up to its due
   date: click one to plan it there.
@@ -412,6 +414,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.5.4 — 2026-12-01
+- Time around calendar events is kept clear for getting there and back (30 minutes by
+  default, Settings → Planning): it is not counted as free and no slot is suggested in it.
+  It shows as a light stripe above and below each event on the Week view.
 
 ### v0.5.3 — 2026-12-01
 - Overlapping events and tasks overlap on the Week view like Google Calendar and Notion

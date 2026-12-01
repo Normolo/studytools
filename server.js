@@ -60,6 +60,7 @@ const DEFAULT_SETTINGS = {
   tasksList: null,          // Google Tasks list synced with the study tasks
   remindersList: null,      // Google Tasks list shown on the Reminders page
   tasksDatesAs: 'planned',  // tasks coming in from Google: their date is the planned day, or the due date
+  eventBuffer: 30,          // minutes before and after each calendar event that are not free (getting there and back)
 };
 
 function freshData() {
@@ -176,6 +177,9 @@ function sanitizeSettings(input, prev) {
       else if (typeof input[k] === 'string' && input[k].length <= 300) out[k] = input[k];
     }
     if (['planned', 'due'].includes(input.tasksDatesAs)) out.tasksDatesAs = input.tasksDatesAs;
+    if (Number.isInteger(input.eventBuffer) && input.eventBuffer >= 0 && input.eventBuffer <= 120 && input.eventBuffer % 5 === 0) {
+      out.eventBuffer = input.eventBuffer;
+    }
   }
   return out;
 }
