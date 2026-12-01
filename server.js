@@ -566,7 +566,10 @@ async function handle(req, res) {
   }
 
   if (method === 'GET' && (p === '/' || p === '/index.html')) {
-    const html = fs.readFileSync(HTML_FILE);
+    // planner.js gets the version in its address, so a page never runs with
+    // an older copy of it (a cached one, or a home-screen app's).
+    const html = Buffer.from(fs.readFileSync(HTML_FILE, 'utf8')
+      .replace('src="/planner.js"', `src="/planner.js?v=${encodeURIComponent(appVersion() || '0')}"`));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
     return res.end(html);
   }

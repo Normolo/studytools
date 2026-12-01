@@ -158,3 +158,10 @@ test('exams: sample exams until Google is connected, and subjects take a module 
   const s2 = (await j('PUT', '/api/subjects/' + s.id, { code: null })).body;
   assert.ok(!('code' in s2));
 });
+
+test('the page asks for planner.js with the version in its address', async () => {
+  const html = await fetch(base + '/').then(r => r.text());
+  const v = require('./package.json').version;
+  assert.ok(html.includes(`src="/planner.js?v=${v}"`));
+  assert.strictEqual((await fetch(base + `/planner.js?v=${v}`)).status, 200);
+});

@@ -439,6 +439,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.6.1 — 2026-12-01
+- Fix: after an update the page could run with an older, cached `planner.js` and fail to
+  load ("P.isPaper is not a function"). The page now asks for `planner.js?v=<version>`, and
+  reloads once by itself if it still gets an old copy.
+
 ### v0.6.0 — 2026-12-01
 - Exams and past papers: exams are read from your calendar ("Rings Exam"), past papers are
   tasks spotted by their title and linked to their exam, and a new Exams page shows each

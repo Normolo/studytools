@@ -735,6 +735,10 @@
 <script>
 'use strict';
 const P = window.Planner;
+// An older planner.js than this page (left over in a cache): fetch both again, once.
+if (!P || typeof P.isPaper !== 'function') {
+  try { if (!sessionStorage.getItem('studytools.reloaded')) { sessionStorage.setItem('studytools.reloaded', '1'); location.reload(); } } catch {}
+} else { try { sessionStorage.removeItem('studytools.reloaded'); } catch {} }
 let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [] };
 let cal = { key: '', demo: true, events: [] };
 let google = null;                    // what /api/google says: connected, email, calendars ...
