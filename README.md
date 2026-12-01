@@ -351,7 +351,12 @@ It keeps to the limits in Settings → Planning:
 - A task that only fits after its deadline is still suggested, with a warning in the bar;
   one with no room in 4 weeks is listed there too.
 
-Not yet: re-planning by itself when you skip or move a session. Run Auto-plan again.
+**Replan** does the same for tasks you pick, planned or not: select them on the Tasks page
+(Select, then Replan in the bar), or pick one on the Week page and press Replan beside it.
+Only those tasks move, everything else stays put, and the new slots are again a preview
+until you press **Move**.
+
+Not yet: re-planning by itself when you skip or move a session.
 
 ## Exams and past papers
 
@@ -460,6 +465,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.1 — 2026-12-01
+- Replan: pick tasks on the Tasks page (or one on the Week page) and get new slots for just
+  those, within the auto-plan limits, previewed until you press Move.
 
 ### v0.7.0 — 2026-12-01
 - Auto-plan: suggests a slot for every task still to slot in, within a daily study cap, a

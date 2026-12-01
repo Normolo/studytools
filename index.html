@@ -1441,6 +1441,7 @@ function renderSelected() {
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; a.append(b); };
   B('Edit', () => openTask(t.id));
   B(t.done ? 'Not done' : 'Done', () => toggleDone(t.id));
+  if (t.date && !t.done) B('Replan', () => autoPlanPreview([t.id]));
   if (t.date) B('Unplan', () => updateTask(t.id, { date: null }, 'Moved back to "To slot in"'));
   if (t.minutes >= 30) B('Split', () => splitTask(t.id));
   B('Close', () => select(null));
@@ -1744,22 +1745,37 @@ let planPreview = null;               // { plan, late, unplaced, at } while a su
 // The suggested sessions still worth showing (a task planned or done since is left out).
 function planShown() {
   if (!planPreview) return [];
-  return planPreview.plan.filter(g => { const t = taskById(g.id); return t && !t.done && !t.date; });
+  return planPreview.plan.filter(g => {
+    const t = taskById(g.id);
+    if (!t || t.done) return false;
+    const was = planPreview.replan && planPreview.replan[g.id];
+    return was ? t.date === was.date && t.start === was.start : !t.date;   // moved by hand since: left out
+  });
 }
-async function autoPlanPreview() {
+// `ids`: replan just these tasks (planned or not), leaving every other task
+// where it is. Without: plan every task still to slot in.
+async function autoPlanPreview(ids) {
   const today = todayStr();
-  const todo = data.tasks.filter(t => !t.done && !t.date);
-  if (!todo.length) { toast('Nothing to plan: every task has a day'); return; }
+  const only = ids ? new Set(ids.filter(id => { const t = taskById(id); return t && !t.done; })) : null;
+  const todo = only ? [...only] : data.tasks.filter(t => !t.done && !t.date);
+  if (!todo.length) { toast(only ? 'Nothing to replan: those tasks are done' : 'Nothing to plan: every task has a day'); return; }
+  const replan = {};
+  if (only) for (const id of only) { const t = taskById(id); replan[id] = { date: t.date, start: t.start }; }
+  // What the planner sees: the chosen tasks with no day, the other unplanned ones left out.
+  const tasks = only
+    ? data.tasks.filter(t => only.has(t.id) || t.date).map(t => only.has(t.id) ? { ...t, date: null, start: null } : t)
+    : data.tasks;
+  if (only) { picked.clear(); selectMode = false; showPanel('week'); }
   $('auto-plan').disabled = true;
   try {
     const r = await api('GET', `/api/calendar?from=${today}&days=${PLAN_DAYS}`);
     const st = data.settings;
-    const res = P.autoPlan(data.tasks, r.events || [], {
+    const res = P.autoPlan(tasks, r.events || [], {
       today, nowMin: nowMin(), days: PLAN_DAYS, cap: st.planCap ?? 180, paperCap: st.planPapers ?? 1,
       from: st.planFrom ?? 540, to: st.planTo ?? 1200, brk: st.planBreak ?? 15, buffer: buffer(),
       exams: upcomingExams(), subjects: data.subjects,
     });
-    planPreview = { ...res, at: Date.now() };
+    planPreview = { ...res, at: Date.now(), replan: only ? replan : null };
     if (!res.plan.length) toast('No room for anything within your limits in the next 4 weeks', { bad: true });
     // Show the first suggested day.
     if (res.plan.length && view.mode === 'week') {
@@ -1781,7 +1797,7 @@ async function acceptPlan() {
   const items = planShown();
   if (!items.length) { discardPlan(); return; }
   const update = items.map(g => ({ id: g.id, patch: { date: g.date, start: g.start } }));
-  const befores = items.map(g => ({ id: g.id, patch: { date: null, start: null } }));
+  const befores = items.map(g => { const t = taskById(g.id); return { id: g.id, patch: { date: t.date, start: t.start } }; });
   try {
     const r = await api('POST', '/api/tasks/bulk', { update });
     for (const nt of r.updated) Object.assign(taskById(nt.id) || {}, nt);
@@ -1801,11 +1817,11 @@ function renderPlanBar() {
   const days = new Set(items.map(g => g.date)).size;
   const span = items.length ? `${dayMonth(items.map(g => g.date).sort()[0])} to ${dayMonth(items.map(g => g.date).sort().pop())}` : '';
   bar.append(el('span', '', items.length
-    ? `Auto-plan suggests ${items.length} ${items.length === 1 ? 'session' : 'sessions'} on ${days} ${days === 1 ? 'day' : 'days'} (${span}), at most ${P.fmtLength(st.planCap ?? 180)} of study and ${st.planPapers ?? 1} past ${(st.planPapers ?? 1) === 1 ? 'paper' : 'papers'} a day, ${P.fmtTime(st.planFrom ?? 540)} to ${P.fmtTime(st.planTo ?? 1200)}. Click a dashed block to leave it out.`
+    ? `${planPreview.replan ? 'Replan' : 'Auto-plan'} suggests ${items.length} ${items.length === 1 ? 'session' : 'sessions'} on ${days} ${days === 1 ? 'day' : 'days'} (${span}), at most ${P.fmtLength(st.planCap ?? 180)} of study and ${st.planPapers ?? 1} past ${(st.planPapers ?? 1) === 1 ? 'paper' : 'papers'} a day, ${P.fmtTime(st.planFrom ?? 540)} to ${P.fmtTime(st.planTo ?? 1200)}. Click a dashed block to leave it out.`
     : 'Nothing left in the suggestion.'));
   bar.append(el('span', 'grow'));
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
-  if (items.length) B(`Accept ${items.length}`, acceptPlan, 'primary');
+  if (items.length) B(planPreview.replan ? `Move ${items.length}` : `Accept ${items.length}`, acceptPlan, 'primary');
   B('Discard', discardPlan);
   B('Limits…', () => { showPanel('settings'); setTimeout(() => $('planning') && $('planning').scrollIntoView({ block: 'center' }), 50); });
   const name = id => (taskById(id) || {}).title || 'a task';
@@ -2043,6 +2059,7 @@ function renderBulkBar() {
   dateField('⚑ Deadline', 'due', 'Due');
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
   B('No deadline', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
+  B('Replan', () => autoPlanPreview([...picked]));
   B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
   B('Mark done', () => bulkUpdate(() => ({ done: true }), 'Done'));
   B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
