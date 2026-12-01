@@ -34,7 +34,7 @@ test('serves the docs page with the vendored markdown renderer', async () => {
 test('every static asset the server names exists, and deploy.sh installs it', () => {
   const deploy = fs.readFileSync(path.join(__dirname, 'deploy.sh'), 'utf8');
   const appFiles = deploy.match(/^APP_FILES="([^"]+)"/m)[1].split(/\s+/);
-  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js',
+  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js', 'google.js',
                    'index.html', 'server.js', 'package.json', 'README.md']) {
     assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing');
     assert.ok(appFiles.includes(f), f + ' is not in APP_FILES');
@@ -52,7 +52,7 @@ test('healthz is ok on a fresh install', async () => {
 test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true });
+  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {} });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));

@@ -1,13 +1,14 @@
 'use strict';
 
-// Studytools: a study planner that will sync with Google Tasks and Google
-// Calendar. This is the bare-bones shell: the page, the data store, the docs
-// page and /healthz. No npm dependencies: run it with `node server.js`.
+// Studytools: a study planner that shows your Google Calendar and (next)
+// syncs with Google Tasks. The page, the data store, the docs page, /healthz
+// and Google sign-in. No npm dependencies: run it with `node server.js`.
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const Planner = require('./planner.js'); // pure planning logic, shared with the page
+const Google = require('./google.js');   // Google sign-in and Calendar
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -37,6 +38,7 @@ const DATA_TMP    = DATA_FILE + '.tmp';
 const DATA_BAK    = DATA_FILE + '.bak';
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_SNAPSHOTS = 30;
+Google.init(DATA_DIR);                   // keeps its token in DATA_DIR/google.json (0600)
 const HTML_FILE   = path.join(__dirname, 'index.html');
 // What deploy.sh last installed here. Absent in a checkout run by hand.
 const DEPLOYED_FILE = path.join(__dirname, 'deployed.json');
@@ -53,6 +55,7 @@ const THEMES = ['auto', 'light', 'dark'];
 const DEFAULT_SETTINGS = {
   weekStartsOn: 1,          // 0 = Sunday, 1 = Monday
   sampleCalendar: true,     // show sample calendar events until Google Calendar is connected
+  calendarChoice: {},       // Google calendar id -> shown or not; a calendar not in here follows Google's own tick
 };
 
 function freshData() {
@@ -156,6 +159,13 @@ function sanitizeSettings(input, prev) {
   if (input && typeof input === 'object') {
     if ([0, 1].includes(input.weekStartsOn)) out.weekStartsOn = input.weekStartsOn;
     if (typeof input.sampleCalendar === 'boolean') out.sampleCalendar = input.sampleCalendar;
+    if (input.calendarChoice && typeof input.calendarChoice === 'object' && !Array.isArray(input.calendarChoice)) {
+      const c = {};
+      for (const [k, v] of Object.entries(input.calendarChoice).slice(0, 200)) {
+        if (typeof k === 'string' && k.length <= 300 && typeof v === 'boolean') c[k] = v;
+      }
+      out.calendarChoice = c;
+    }
   }
   return out;
 }
@@ -535,7 +545,44 @@ async function handle(req, res) {
     const d = loadData();
     const base = { ts: new Date().toISOString(), version: appVersion(), deployed: deployedInfo() };
     if (dataFault) return send(res, 500, { ok: false, error: dataFault, ...base });
-    return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo() });
+    const g = Google.status();
+    return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo(),
+                            google: { configured: g.configured, connected: g.connected, needsReconnect: g.needsReconnect } });
+  }
+
+  // ---- Google sign-in -------------------------------------------------------
+  // Connect: off to Google, which sends the browser back to PUBLIC_URL's
+  // callback, which lands on Settings with ?google=<how it went>.
+  if (method === 'GET' && p === '/auth/google') {
+    let to;
+    try { to = Google.authUrl(Google.status().email); }
+    catch (e) { log('warn', 'Google sign-in not possible', e.message); to = '/?google=notset#settings'; }
+    res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  if (method === 'GET' && p === Google.CALLBACK_PATH) {
+    let result;
+    try { result = await Google.finishSignIn(url.searchParams); }
+    catch (e) { result = { ok: false, reason: 'error', detail: e.message }; }
+    if (result.ok) log('info', `Google connected${result.email ? ' as ' + result.email : ''}`);
+    else log('warn', `Google sign-in did not finish: ${result.reason}`, result.detail);
+    if (result.ok) sseBroadcast('change', { ts: Date.now() });
+    res.writeHead(302, { Location: `/?google=${result.ok ? 'connected' : result.reason}#settings`, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  if (method === 'GET' && p === '/api/google') {
+    const st = Google.status();
+    if (st.connected && !st.needsReconnect && st.calendarAccess) {
+      try { st.calendars = await Google.calendars(loadData().settings.calendarChoice); }
+      catch (e) { st.error = e.message; }
+    }
+    return send(res, 200, st);
+  }
+  if (method === 'POST' && p === '/api/google/disconnect') {
+    await Google.disconnect();
+    log('info', 'Google disconnected');
+    sseBroadcast('change', { ts: Date.now() });
+    return send(res, 200, Google.status());
   }
 
   if (method === 'GET' && p === '/api/data') {
@@ -625,7 +672,7 @@ async function handle(req, res) {
   }
 
   // ---- Calendar --------------------------------------------------------------
-  // The person's other calendars, read only. Until Google Calendar is
+  // The person's Google calendars, read only. Until Google Calendar is
   // connected this returns sample events (demo: true) so the Week page can be
   // tried out; the page says so.
   if (method === 'GET' && p === '/api/calendar') {
@@ -634,6 +681,17 @@ async function handle(req, res) {
     if (!Planner.validDate(from)) return send(res, 400, { error: 'from must be a date (YYYY-MM-DD)' });
     const to = Planner.addDays(from, days - 1);
     const d = loadData();
+    const g = Google.status();
+    if (g.connected && g.calendarAccess) {
+      if (url.searchParams.get('fresh') === '1') Google.forget();
+      try {
+        const r = await Google.events(from, days, d.settings.calendarChoice);
+        return send(res, 200, { demo: false, google: true, from, to, timeZone: r.timeZone, events: r.events });
+      } catch (e) {
+        if (!e.needsReconnect) log('warn', 'Google Calendar read failed', e.message);
+        return send(res, 200, { demo: false, google: true, from, to, events: [], error: e.message, needsReconnect: !!e.needsReconnect });
+      }
+    }
     let events = [];
     if (d.settings.sampleCalendar !== false) {
       // One sample week, repeated, anchored to the configured week start.

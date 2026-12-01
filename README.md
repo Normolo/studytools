@@ -71,9 +71,10 @@ reaches bc9 by itself about a minute later.
 | 2 | Install the app | bc9 |
 | 3 | Put it on the tailnet (the backup address) | bc9 |
 | 4 | Switch on automatic updates | bc9 |
-| 5 | Put it on the internet through Cloudflare, behind Access | Cloudflare dashboard |
+| 5 | Later, optional: put it on the internet through Cloudflare, behind Access | Cloudflare dashboard |
 | 6 | Optional: show deploys on GitHub | GitHub + bc9 |
 | 7 | Optional: add it to the phone's home screen | phone |
+| 8 | Connect Google (your calendar on the Week page) | Google Cloud + bc9 + the app |
 
 ### 1. Give bc9 read access to the repository
 
@@ -176,7 +177,10 @@ unit restarts the service and checks `/healthz` again.
 Undoing a commit that is already on `main` is a new commit (`git revert`), pushed like any
 other.
 
-### 5. Put it on the internet through Cloudflare, behind Access
+### 5. Later, optional: put it on the internet through Cloudflare, behind Access
+
+Skipped for now: the tailnet address is the only one, and Google sign-in uses it. Come back
+to this when you want the app away from the tailnet.
 
 bc9 already runs `cloudflared` as a service for `dashboard.b-borg.net`. A host can run that
 service for only one tunnel, so the simplest route is a **new public hostname on bc9's
@@ -210,9 +214,9 @@ name.)
 4. Check it from a phone on mobile data: `https://study.b-borg.net` should show the Access
    login first, then the app.
 
-Put the address in `/etc/studytools/studytools.env` as `PUBLIC_URL=https://study.b-borg.net`
-(`sudoedit`, then `sudo ./deploy.sh`). The Google sign-in will use it for its redirect
-address.
+To sign in to Google through this address instead, add
+`https://study.b-borg.net/auth/google/callback` as a redirect URI on the Google client
+(step 8) and set `PUBLIC_URL=https://study.b-borg.net` in `/etc/studytools/studytools.env`.
 
 ### 6. Optional: show deploys on GitHub
 
@@ -238,13 +242,84 @@ To stop, delete `/etc/studytools/github.env` and revoke the token.
 Open the address in Safari, then **Share → Add to Home Screen**. It opens full-screen, like
 an installed app. (Android Chrome: **⋮ → Add to Home screen**.)
 
-### Later: Google sign-in
+### 8. Connect Google
 
-This needs nothing yet. When the sync is built, it will need an OAuth client from Google
-Cloud (APIs: Google Tasks and Google Calendar; redirect URI under `PUBLIC_URL`), with its ID
-and secret in `studytools.env`. Set the OAuth app's publishing status to **In production**:
-in **Testing**, Google signs you out every 7 days. These steps will be written here when
-the sync arrives.
+Studytools signs in to your Google account to show your Google Calendar on the Week page
+(read only: it never changes your calendar), and asks for Google Tasks too, for the task
+sync that comes next. Sign-in goes through the tailnet address, so it works from any device
+on your tailnet. About 15 minutes, once.
+
+**In Google Cloud** (console.cloud.google.com, signed in with the Google account whose
+calendar you use):
+
+1. **Create a project.** Project picker at the top → **New project** → name `Studytools`
+   → **Create**, then make sure it is the selected project.
+2. **Switch on the two APIs.** **APIs & Services → Library**: search **Google Calendar
+   API** → **Enable**. Back to the Library: **Google Tasks API** → **Enable**.
+3. **Describe the app.** **Google Auth Platform** (or **APIs & Services → OAuth consent
+   screen**) → **Get started**: app name `Studytools`, user support email = yours →
+   **Audience: External** → contact email = yours → agree → **Create**.
+4. **Publish it.** **Google Auth Platform → Audience** → **Publish app** → **Confirm**.
+   It now says *In production*. This matters: in *Testing*, Google ends the sign-in every
+   7 days. You do **not** need Google's verification; you will see a one-time "Google
+   hasn't verified this app" screen when you sign in (step 9). You can leave **Data access**
+   empty: the app asks for its permissions when you sign in.
+5. **Make the client.** **Google Auth Platform → Clients → Create client**: application
+   type **Web application**, name `Studytools bc9`. Under **Authorized redirect URIs** →
+   **Add URI**: `https://bc9.tail20db3.ts.net:8443/auth/google/callback` (exactly,
+   with `:8443`). Leave *Authorized JavaScript origins* empty. **Create**.
+6. **Copy the client ID and the client secret** from the dialog (the secret is shown once;
+   if you lose it, add a new secret on the client's page).
+
+**On bc9:**
+
+7. Put them in the env file:
+
+   ```
+   sudoedit /etc/studytools/studytools.env
+   ```
+
+   and add (or change) these three lines:
+
+   ```
+   PUBLIC_URL=https://bc9.tail20db3.ts.net:8443
+   GOOGLE_CLIENT_ID=1234567890-abc...apps.googleusercontent.com
+   GOOGLE_CLIENT_SECRET=GOCSPX-...
+   ```
+
+8. Restart the app and check it read them:
+
+   ```
+   sudo systemctl restart studytools
+   curl -s http://127.0.0.1:8092/healthz     # ... "google":{"configured":true,"connected":false ...}
+   ```
+
+**In the app:**
+
+9. Open `https://bc9.tail20db3.ts.net:8443/#settings` → **Google account → Connect
+   Google**. Pick your account. On "Google hasn't verified this app": **Advanced → Go to
+   Studytools (unsafe)**. That warning only means Google has not reviewed an app you made
+   for yourself. Tick **both** boxes (*See your calendars*, *Create, edit and delete your
+   tasks*) → **Continue**.
+10. You land back on Settings, showing **Connected** and your calendars. The ones ticked
+    in Google Calendar are ticked here too; untick any you don't want on the Week page
+    (holidays, birthdays). The Week page now shows your real events instead of the
+    samples.
+
+**If something goes wrong:**
+
+- *"Google sign-in is not set up on this server yet"* in Settings: it lists what is
+  missing from the env file. Fix it, then step 8 again.
+- *Error 400: redirect_uri_mismatch* from Google: the redirect URI in step 5 differs from
+  `PUBLIC_URL` + `/auth/google/callback`. Settings shows the exact one it uses.
+- *"Google sign-in did not work"*: `journalctl -u studytools -n 20` says why.
+- *"Sign in again"* later: Google stopped accepting the sign-in (you removed access in
+  your Google account, or the app is still in *Testing*). Check step 4, then **Reconnect**.
+
+The sign-in is kept in `/var/lib/studytools/google.json` (mode 0600, readable only by the
+app's user, not in `data.json` or its backups). **Disconnect** in Settings deletes it and
+tells Google to revoke it. To add the Cloudflare address later, add its callback as a second
+redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 ---
 
@@ -253,6 +328,7 @@ the sync arrives.
 | File | Purpose |
 |---|---|
 | `server.js` | HTTP server (built-in modules only): page, docs, `/healthz`, `/api/*`, data store |
+| `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600) and reading Google Calendar |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
 | `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
@@ -262,7 +338,7 @@ the sync arrives.
 | `deploy/` | The root runner, the unprivileged watcher, the GitHub reporter, and env file templates |
 | `systemd/` | The app's unit, and the runner's and watcher's units |
 | `design/` | The shared design language from Normolo/design-system, and its checks |
-| `planner.test.js`, `server.test.js`, `tests/deploy-test.sh` | Tests |
+| `planner.test.js`, `server.test.js`, `google.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
 
 ## API
 
@@ -270,15 +346,19 @@ the sync arrives.
 |---|---|---|
 | GET | `/` | The page |
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
-| GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups}`; `500 {ok:false}` when `data.json` is unreadable |
+| GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}}`; `500 {ok:false}` when `data.json` is unreadable |
 | GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
-| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false) |
+| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`) |
+| GET | `/auth/google` | Start the Google sign-in (redirects to Google) |
+| GET | `/auth/google/callback` | Where Google sends you back; lands on Settings with `?google=connected` (or `denied`, `expired`, `error`) |
+| GET | `/api/google` | `{configured, missing, redirectUri, connected, email, needsReconnect, calendarAccess, tasksAccess, calendars}`. Never a token |
+| POST | `/api/google/disconnect` | Forget the sign-in here and revoke it at Google |
 | POST | `/api/tasks` | Add a task: `title`, `notes`, `subject`, `due`, `date` (the planned day), `start` (minutes after midnight), `minutes` (length) |
 | PUT | `/api/tasks/:id` | Change any of those fields, or `done` |
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
 | POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5). Deleting one keeps its tasks |
-| GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Calendar events for the Week page. Sample events (`demo: true`) until Google Calendar is connected |
+| GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Events of the shown Google calendars, per day (`start`/`end` in minutes, or `allDay`; `free` when marked free), cached for a minute (`&fresh=1` skips it). Sample events (`demo: true`) until Google is connected |
 | POST, DELETE | `/api/sample` | Add (`{today}`) or remove the sample tasks and subjects |
 | GET | `/api/events` | Server-sent events: `change` after every save, so other tabs re-fetch |
 
@@ -299,6 +379,15 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.3.0 — 2026-12-01
+- Google sign-in: **Connect Google** in Settings (OAuth with PKCE, through the tailnet
+  address), the sign-in kept in `google.json` (0600), refreshed by itself, **Disconnect**
+  revokes it. Setup steps: *Installing on bc9*, step 8.
+- Your Google Calendar on the Week page, read only: timed events as grey blocks, all-day
+  events as chips under the day, events marked free shown dashed and not counted as busy,
+  declined ones left out. Pick which calendars show in Settings. Refreshes every 5 minutes
+  and when you come back to the tab.
 
 ### v0.2.1 — 2026-12-01
 - Dragging like Notion Calendar: a live preview with the exact time, marks in the hour

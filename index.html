@@ -232,6 +232,8 @@
   .btn { background: none; border: 1px solid var(--border); color: var(--text); border-radius: var(--radius);
     padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; transition: background var(--ds-ease); }
   .btn:hover { background: var(--card); }
+  a.btn { display: inline-block; text-decoration: none; }
+  [hidden] { display: none !important; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
   .btn.primary:hover { opacity: .9; }
   .btn.danger { color: var(--red); }
@@ -301,6 +303,9 @@
   .item .w { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .ev { background: var(--ds-offline-bg); color: var(--muted); border-left: 3px solid var(--ds-faint); }
   .ev .t { font-weight: 500; color: var(--text); }
+  .ev.free { background: transparent; border: 1px dashed var(--ds-border); border-left: 3px solid var(--ds-faint); }
+  .ad-chip { font-size: 11px; color: var(--muted); background: var(--ds-offline-bg); border-radius: var(--ds-radius-xs);
+    padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .task { background: color-mix(in srgb, var(--c) 24%, var(--card)); border-left: 3px solid var(--c); cursor: grab;
     touch-action: none; transition: box-shadow var(--ds-ease); display: flex; gap: 6px; align-items: flex-start; }
   .task .body { min-width: 0; flex: 1; }
@@ -375,6 +380,14 @@
   .srow select { width: auto; }
   .status-pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: var(--ds-radius-pill);
     background: var(--ds-offline-bg); color: var(--muted); }
+  .status-pill.good { background: var(--ds-good-bg); color: var(--green); }
+  .status-pill.warn { background: var(--ds-warn-bg); color: var(--warn); }
+  .g-cals { display: grid; gap: 2px; margin-top: 4px; }
+  .g-cals label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+  .g-cals input { width: auto; margin: 0; }
+  .g-cals .muted { font-size: 12px; }
+  .copy { font-family: var(--ds-font-mono); font-size: 12px; background: var(--ds-surface); border-radius: var(--ds-radius-xs);
+    padding: 2px 6px; word-break: break-all; user-select: all; }
   dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
   dl.kv dt { color: var(--muted); }
   dl.kv dd { font-family: var(--ds-font-mono); word-break: break-all; }
@@ -520,13 +533,11 @@
     </div>
     <div class="card">
       <h3>Google account</h3>
-      <p class="hint" style="margin-bottom:10px">Sign in with Google to sync tasks with Google Tasks and show your Google Calendar on the Week page.</p>
-      <div class="srow"><span class="status-pill">Not connected</span>
-        <button class="btn primary" disabled title="Comes with the Google sync">Connect Google</button></div>
+      <div id="g-card"><p class="hint">Checking…</p></div>
     </div>
     <div class="card">
       <h3>Trying it out</h3>
-      <div class="srow"><label for="s-sample-cal">Sample calendar events</label>
+      <div class="srow" id="s-sample-row"><label for="s-sample-cal">Sample calendar events</label>
         <select id="s-sample-cal" onchange="saveSettings({ sampleCalendar: this.value === 'on' })">
           <option value="on">Shown</option><option value="off">Hidden</option></select></div>
       <div class="srow"><label>Sample tasks</label>
@@ -570,6 +581,7 @@
 const P = window.Planner;
 let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [] };
 let cal = { key: '', demo: true, events: [] };
+let google = null;                    // what /api/google says: connected, email, calendars ...
 let view = { anchor: null };          // first day shown on the Week page
 let selectedId = null;
 let drag = null;                      // the drag in progress, if any
@@ -645,17 +657,19 @@ async function load() {
     data = await api('GET', '/api/data');
     render();
     loadCalendar();
+    loadGoogle();
   } catch (e) { toast('Could not load: ' + e.message, { bad: true }); }
 }
 
 async function loadCalendar(force) {
   const days = visibleDays().length;
   const from = view.anchor;
-  const key = from + '/' + days + '/' + data.settings.sampleCalendar + '/' + data.settings.weekStartsOn;
+  const key = from + '/' + days + '/' + data.settings.sampleCalendar + '/' + data.settings.weekStartsOn + '/' +
+    JSON.stringify(data.settings.calendarChoice || {});
   if (!force && key === cal.key) return;
   try {
     const r = await api('GET', `/api/calendar?from=${from}&days=${days}`);
-    cal = { key, demo: r.demo, events: r.events };
+    cal = { key, demo: r.demo, google: !!r.google, events: r.events, error: r.error || null, needsReconnect: !!r.needsReconnect };
     renderWeek();
   } catch (e) { toast('Could not load the calendar: ' + e.message, { bad: true }); }
 }
@@ -866,7 +880,15 @@ function renderWeek() {
     ? `Week of ${fmtDM.format(asDate(first))}` : `${fmtDM.format(asDate(first))} to ${fmtDM.format(asDate(last))}`;
   $('cal').style.setProperty('--days', days.length);
   const events = cal.key.startsWith(first + '/' + days.length + '/') ? cal.events : [];
-  $('demo-note').hidden = !(cal.demo && events.length);
+  const note = $('demo-note');
+  if (cal.error) {
+    note.textContent = cal.needsReconnect ? 'Google needs you to sign in again (Settings, Google account) before your calendar can show here.'
+      : 'Could not read Google Calendar just now: ' + cal.error;
+    note.hidden = false;
+  } else {
+    note.textContent = "Grey blocks are sample events. Your Google Calendar appears here once it's connected.";
+    note.hidden = !(cal.demo && events.length);
+  }
   const sel = selectedId && taskById(selectedId);
 
   // Head: day names, how full each day is, due dates and tasks without a time.
@@ -893,6 +915,9 @@ function renderWeek() {
     const ls = el('i', 's'); ls.style.width = study / win * 100 + '%';
     load.append(lb, ls);
     const chips = el('div', 'chips');
+    for (const e of dayEvents.filter(e => e.allDay)) {
+      const c = el('div', 'ad-chip', e.title); c.title = `${e.title} (${e.calendar}, all day)`; chips.append(c);
+    }
     for (const t of data.tasks.filter(t => t.due === d && !t.done)) {
       const c = el('button', 'due-chip', '⚑ ' + t.title); c.title = 'Due: ' + t.title;
       c.onclick = () => select(t.id); chips.append(c);
@@ -908,13 +933,13 @@ function renderWeek() {
     const col = el('div', 'col' + (d === today ? ' today' : ''));
     col.dataset.date = d;
     const items = layOut([
-      ...dayEvents.map(e => ({ kind: 'ev', e, start: e.start, end: Math.max(e.end, e.start + 15) })),
+      ...dayEvents.filter(e => !e.allDay).map(e => ({ kind: 'ev', e, start: e.start, end: Math.max(e.end, e.start + 15) })),
       ...data.tasks.filter(t => t.date === d && t.start !== null).map(t => ({ kind: 'task', t, start: t.start, end: t.start + t.minutes })),
     ]);
     for (const it of items) {
       let n;
       if (it.kind === 'ev') {
-        n = el('div', 'item ev'); n.title = `${it.e.title} (${it.e.calendar})`;
+        n = el('div', 'item ev' + (it.e.free ? ' free' : '')); n.title = `${it.e.title} (${it.e.calendar}${it.e.free ? ', shown as free' : ''})`;
         n.append(el('div', 't', it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}`));
       } else n = taskNode(it.t);
       place(n, it); col.append(n);
@@ -1366,9 +1391,100 @@ async function delSubject(id) {
   catch (err) { toast(err.message, { bad: true }); }
 }
 
+// ── Google account ──────────────────────────────────────────
+async function loadGoogle() {
+  try { google = await api('GET', '/api/google'); }
+  catch (e) { google = { error: e.message }; }
+  renderGoogle(); renderSettings();
+}
+
+function renderGoogle() {
+  const box = $('g-card'); box.innerHTML = '';
+  const g = google;
+  if (!g) { box.append(el('p', 'hint', 'Checking…')); return; }
+  const row = el('div', 'srow');
+  const hint = text => { const p = el('p', 'hint', text); p.style.marginBottom = '10px'; return p; };
+  if (!g.configured) {
+    box.append(hint('Google sign-in is not set up on this server yet. Add the Google client to /etc/studytools/studytools.env on bc9 (the README, "Connect Google", has the steps) and restart the app.'));
+    const f = el('dl', 'kv');
+    f.append(el('dt', '', 'Missing'), el('dd', '', (g.missing || []).join(', ') || '-'));
+    if (g.redirectUri) f.append(el('dt', '', 'Redirect URI'), el('dd', '', g.redirectUri));
+    box.append(f);
+    return;
+  }
+  const connect = (label, primary) => {
+    const a = el('a', 'btn' + (primary ? ' primary' : ''), label); a.href = '/auth/google'; return a;
+  };
+  if (!g.connected) {
+    box.append(hint('Sign in with Google to show your Google Calendar on the Week page. Studytools only reads your calendars, it never changes them. It also asks for Google Tasks, for the task sync that comes next.'));
+    row.append(el('span', 'status-pill', 'Not connected'), connect('Connect Google', true));
+    box.append(row);
+    return;
+  }
+  if (g.needsReconnect) {
+    box.append(hint('Google stopped accepting the sign-in (it was revoked, or the Google app is still in "Testing", where sign-ins last 7 days). Sign in again to carry on.'));
+    row.append(el('span', 'status-pill warn', 'Sign in again'), connect('Reconnect', true));
+  } else {
+    row.append(el('span', 'status-pill good', 'Connected'), el('span', '', g.email || 'Google account'));
+  }
+  const out = el('button', 'btn', 'Disconnect'); out.onclick = disconnectGoogle;
+  row.append(el('span', 'grow'), out);
+  box.append(row);
+  if (g.needsReconnect) return;
+  if (!g.calendarAccess) {
+    box.append(hint('Calendar access was not ticked when you signed in, so your calendar cannot show. Reconnect and tick "See your calendars".'), connect('Reconnect'));
+    return;
+  }
+  if (g.error) { box.append(hint('Could not list your calendars: ' + g.error)); return; }
+  const h = el('p', 'hint', 'Calendars shown on the Week page:'); h.style.marginTop = '10px';
+  const list = el('div', 'g-cals');
+  for (const c of g.calendars || []) {
+    const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.shown;
+    cb.onchange = () => setCalendarShown(c.id, cb.checked);
+    lab.append(cb, el('span', '', c.name));
+    if (c.primary) lab.append(el('span', 'muted', 'main calendar'));
+    list.append(lab);
+  }
+  box.append(h, list);
+}
+
+async function setCalendarShown(id, shown) {
+  const choice = { ...(data.settings.calendarChoice || {}), [id]: shown };
+  try {
+    data.settings = await api('PUT', '/api/settings', { ...data.settings, calendarChoice: choice });
+    const c = google && (google.calendars || []).find(x => x.id === id);
+    if (c) c.shown = shown;
+    loadCalendar(true);
+    toast(shown ? 'Shown on the Week page' : 'Hidden from the Week page');
+  } catch (e) { toast('Not saved: ' + e.message, { bad: true }); renderGoogle(); }
+}
+
+async function disconnectGoogle() {
+  try {
+    google = await api('POST', '/api/google/disconnect');
+    renderGoogle(); renderSettings(); loadCalendar(true);
+    toast('Google disconnected');
+  } catch (e) { toast('Could not disconnect: ' + e.message, { bad: true }); }
+}
+
+// Back from Google: say how it went, then tidy the address.
+function googleReturn() {
+  const q = new URLSearchParams(location.search);
+  const how = q.get('google');
+  if (!how) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const say = {
+    connected: ['Google connected'], denied: ['Google sign-in was cancelled', true],
+    expired: ['That sign-in took too long or was already used. Try again.', true],
+    notset: ['Google sign-in is not set up on this server yet', true],
+  }[how] || ['Google sign-in did not work. The log on bc9 says why (journalctl -u studytools).', true];
+  setTimeout(() => toast(say[0], { bad: !!say[1] }), 300);
+}
+
 function renderSettings() {
   $('s-week-start').value = String(data.settings.weekStartsOn ?? 1);
   $('s-sample-cal').value = data.settings.sampleCalendar === false ? 'off' : 'on';
+  $('s-sample-row').hidden = !!(google && google.connected && google.calendarAccess);
   const hasSample = data.tasks.some(t => t.sample);
   $('sample-add').disabled = hasSample; $('sample-del').disabled = !hasSample;
   const d = data.deployed;
@@ -1399,7 +1515,11 @@ setInterval(() => { if (!drag) renderWeek(); }, 60000);
 applyTheme(getTheme());
 window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getTheme() === 'auto') applyTheme('auto'); });
 showPanel(location.hash.slice(1) || 'week');
+googleReturn();
 load();
+// Pick up calendar changes made in Google: every 5 minutes, and on coming back to the tab.
+setInterval(() => { if (!drag && !document.hidden) loadCalendar(true); }, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag) loadCalendar(true); });
 listen();
 </script>
 </body>

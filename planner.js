@@ -104,11 +104,11 @@
   }
 
   // The busy intervals of one day, [start, end) in minutes, merged and sorted:
-  // calendar events (timed ones only) and timed tasks, except `skipId`.
+  // calendar events (timed ones not marked free) and timed tasks, except `skipId`.
   function busyOn(date, events, tasks, skipId) {
     const iv = [];
     for (const e of events || []) {
-      if (e.date === date && Number.isInteger(e.start) && Number.isInteger(e.end)) iv.push([e.start, e.end]);
+      if (e.date === date && !e.free && Number.isInteger(e.start) && Number.isInteger(e.end)) iv.push([e.start, e.end]);
     }
     for (const t of tasks || []) {
       if (t.id !== skipId && !t.done && t.date === date && t.start !== null && t.start !== undefined) {
