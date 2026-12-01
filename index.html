@@ -250,7 +250,7 @@
   .card { background: var(--card); border-radius: var(--radius); padding: 14px 16px; }
   .card h3 { font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }
   .hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
-  .check { width: 16px; height: 16px; flex: none; border: 1.5px solid var(--c, var(--muted)); border-radius: var(--ds-radius-xs);
+  .check { width: 16px; height: 16px; flex: none; border: 1.5px solid var(--c, var(--muted)); border-radius: 50%;
     background: none; cursor: pointer; display: inline-grid; place-items: center; padding: 0; color: var(--on-accent); font-size: 11px; }
   .check.on { background: var(--c, var(--ds-good)); }
 
@@ -411,10 +411,13 @@
   .fold { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; padding: 14px 4px 4px; font-weight: 600; }
   .sync-line { font-size: 12px; color: var(--muted); }
   /* Bulk editing on the Tasks page */
-  .row .pick { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; opacity: 0;
-    transition: opacity var(--ds-ease); }
-  .row:hover .pick, .row .pick:focus-visible, .picking .row .pick { opacity: 1; }
-  @media (hover: none) { .row .pick { opacity: .6; } }
+  /* Done is a round tick (like Google Tasks); selecting is a square box that only shows in Select mode. */
+  .row .check { width: 18px; height: 18px; }
+  .row .pick { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; display: none; }
+  .selecting .row .pick { display: block; }
+  .selecting .row .check { display: none; }
+  .selecting .row { cursor: pointer; }
+  .selecting .row .tt { cursor: pointer; }
   .row.picked { background: var(--ds-accent-tint); border-radius: var(--ds-radius-sm); }
   .group-title .all { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; margin-left: 8px; font-weight: 500; }
   .bulk { position: sticky; top: calc(var(--ds-nav-height) + 8px); z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
@@ -560,6 +563,7 @@
 <!-- ═══════════════ TASKS ═══════════════ -->
 <div id="panel-tasks" class="panel">
   <div class="toolbar"><h2>Tasks</h2><span class="sub" id="tasks-sub"></span><span class="grow"></span>
+    <button class="btn" id="select-mode" onclick="toggleSelectMode()">Select</button>
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button></div>
   <div class="bulk" id="bulk-bar" hidden></div>
   <div class="card" id="tasks-list"></div>
@@ -1508,7 +1512,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && mdrag) { monthDragStop(); render(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
   if (e.key === 'Escape' && selectedId) select(null);
-  if (e.key === 'Escape' && picked.size && $('panel-tasks').classList.contains('active')) { picked.clear(); renderTasks(); }
+  if (e.key === 'Escape' && selectMode && $('panel-tasks').classList.contains('active')) toggleSelectMode();
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) deleteTask(selectedId);
   if ($('panel-week').classList.contains('active')) {
     if (e.key === 'ArrowLeft') moveView(-1);
@@ -1579,10 +1583,15 @@ function taskRow(t, when, pickable) {
   const r = el('div', 'row ' + colourClass(t) + (t.done ? ' done' : '') + (pickable && picked.has(t.id) ? ' picked' : ''));
   if (pickable) {
     const pk = el('input', 'pick'); pk.type = 'checkbox'; pk.checked = picked.has(t.id);
-    pk.title = 'Select for editing many at once (Shift-click selects a range)';
+    pk.title = 'Select (Shift-click selects a range)';
     pk.setAttribute('aria-label', 'Select ' + t.title);
-    pk.onclick = e => pickTask(t.id, pk.checked, e.shiftKey);
+    pk.onclick = e => { e.stopPropagation(); pickTask(t.id, pk.checked, e.shiftKey); };
     r.append(pk);
+    // In Select mode the whole row selects; it never opens or ticks off the task.
+    r.addEventListener('click', e => {
+      if (!selectMode || e.target === pk) return;
+      e.stopPropagation(); pickTask(t.id, !picked.has(t.id), e.shiftKey);
+    }, true);
   }
   const c = el('button', 'check' + (t.done ? ' on' : ''), t.done ? '✓' : '');
   c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Mark done');
@@ -1635,15 +1644,18 @@ function renderTasks() {
   ];
   $('tasks-sub').textContent = `${data.tasks.filter(t => !t.done).length} open`;
   for (const id of [...picked]) if (!taskById(id)) picked.delete(id);
-  box.classList.toggle('picking', picked.size > 0);
+  box.classList.toggle('selecting', selectMode);
+  $('select-mode').textContent = selectMode ? 'Stop selecting' : 'Select';
   pickOrder = [];
   for (const [title, ts, when] of groups) {
     const gt = el('div', 'group-title', title);
     if (ts.length) {
       const all = ts.every(t => picked.has(t.id));
-      const b = el('button', 'all', all ? 'Clear these' : 'Select all');
-      b.onclick = () => { for (const t of ts) all ? picked.delete(t.id) : picked.add(t.id); renderTasks(); };
-      gt.append(b);
+      if (selectMode) {
+        const b = el('button', 'all', all ? 'Clear these' : 'Select all');
+        b.onclick = () => { for (const t of ts) all ? picked.delete(t.id) : picked.add(t.id); renderTasks(); };
+        gt.append(b);
+      }
     }
     box.append(gt);
     if (!ts.length) box.append(el('div', 'empty', 'None.'));
@@ -1654,7 +1666,12 @@ function renderTasks() {
 
 // ── Bulk editing: tick several tasks, then change them all at once ──
 const picked = new Set();
-let pickOrder = [], lastPicked = null;
+let pickOrder = [], lastPicked = null, selectMode = false;
+function toggleSelectMode() {
+  selectMode = !selectMode;
+  if (!selectMode) picked.clear();
+  renderTasks();
+}
 function pickTask(id, on, range) {
   if (range && lastPicked && pickOrder.includes(lastPicked)) {
     const [a, b] = [pickOrder.indexOf(lastPicked), pickOrder.indexOf(id)].sort((x, y) => x - y);
@@ -1689,8 +1706,8 @@ function renderBulkBar() {
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
   B('No due date', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
   B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
-  B('Done', () => bulkUpdate(() => ({ done: true }), 'Done'));
-  B('Not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
+  B('Mark done', () => bulkUpdate(() => ({ done: true }), 'Done'));
+  B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
   B('Delete', bulkDelete, 'danger');
   bar.append(el('span', 'grow'));
   B('Clear selection', () => { picked.clear(); renderTasks(); });

@@ -413,11 +413,15 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.5.1 — 2026-12-01
+- Tasks page: selecting many has its own **Select** mode (square boxes, a click on a row
+  selects it), and the done button is a round tick everywhere, so the two no longer look alike.
+
 ### v0.5.0 — 2026-12-01
 - Month view: the Week page has a Week / Month switch. The month shows each day's events,
   tasks, due dates and free hours; drag tasks between days (they keep their time) or from
   *To slot in*; click a day to open its week.
-- Bulk editing on the Tasks page: tick several tasks (Shift-click for a range, or *Select
+- Bulk editing on the Tasks page: press **Select**, pick several tasks (Shift-click for a range, or *Select
   all* per group), then set subject, length, due date or planned day, mark done or not,
   unplan or delete them all at once. One Undo puts them all back.
 - A done task still takes up its time: marking it done no longer turns its slot into free
