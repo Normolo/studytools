@@ -1,6 +1,6 @@
 {
   "name": "studytools",
-  "version": "0.7.5",
+  "version": "0.7.6",
   "private": true,
   "description": "Study planner that syncs with Google Tasks and Google Calendar. No dependencies: node server.js",
   "scripts": {

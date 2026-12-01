@@ -355,7 +355,12 @@ It keeps to the limits in Settings → Planning:
 in shows as a dashed block (orange after its deadline), and clicking one moves it there.
 On several tasks (Tasks page: Select, then Replan in the bar) it does the same as
 Auto-plan for just those tasks, planned or not: only they move, everything else stays put,
-and the new slots are a preview until you press **Move**.
+and the new slots are a preview until you press **Move**. While it shows, the tasks' old
+blocks are hidden.
+
+In the preview, one suggestion at a time is outlined and its **other free slots** show as
+lighter blocks (up to 4 a day, orange after its deadline): click one to take that slot
+instead. Click another suggestion to see its options, and × leaves one out.
 
 Not yet: re-planning by itself when you skip or move a session.
 
@@ -466,6 +471,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.6 — 2026-12-01
+- Auto-plan and Replan preview: the outlined suggestion's other free slots show as lighter
+  blocks to pick from; click another suggestion to see its options.
 
 ### v0.7.5 — 2026-12-01
 - Back to v0.7.2's slot blocks (v0.7.3 and v0.7.4 undone), and Replan on one task now shows
