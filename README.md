@@ -22,8 +22,8 @@ the sync is in, the Google Task's date is the day you plan to do it.
   The 30 minutes before and after each event (striped) are kept clear for getting there
   and back: not free, and no slot is suggested in them. Settings → Planning sets how long.
 - **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
-  and dashed blocks show the first free slot long enough for it on each day up to its due
-  date: click one to plan it there.
+  and dashed blocks show the free slots long enough for it on the days shown (up to 4 a
+  day; orange ones are after its due date): click one to plan it there.
 - **Dragging** works like Notion Calendar: while you drag, the task stays where it was,
   faded, and a solid preview shows exactly where it will land, with its start and end
   time in the block and in the hour column, and the day it lands on lit up. Everything
@@ -465,6 +465,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.2 — 2026-12-01
+- Picking a task on the Week page shows every free slot it fits in on the days shown (up
+  to 4 a day), not only the first one a day, and also slots after its deadline, in orange.
 
 ### v0.7.1 — 2026-12-01
 - Replan: pick tasks on the Tasks page (or one on the Week page) and get new slots for just

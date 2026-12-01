@@ -158,20 +158,25 @@
   }
 
   // Where `task` could go: for each day from `from` to its due date (or the
-  // `days` after `from` when it has none), the first free gap long enough for
-  // it, snapped to the quarter hour. Today starts at `nowMin`. At most `limit`.
+  // `days` after `from` when it has none), the free gaps long enough for it
+  // (the first `perDay` of them, 1 by default), snapped to the quarter hour.
+  // Today starts at `nowMin`. At most `limit`. With `pastDue`, days after the
+  // due date are looked at too and their slots marked `late`.
   function suggestSlots(task, events, tasks, opts) {
     const o = opts || {};
-    const from = o.from, limit = o.limit || 5;
+    const from = o.from, limit = o.limit || 5, perDay = o.perDay || 1;
     let last = addDays(from, (o.days || 7) - 1);
-    if (task.due && task.due < last) last = task.due;
+    if (task.due && task.due < last && !o.pastDue) last = task.due;
     const out = [];
     for (let d = from; d <= last && out.length < limit; d = addDays(d, 1)) {
       const earliest = d === o.today && Number.isInteger(o.nowMin)
         ? Math.ceil(o.nowMin / SNAP) * SNAP : DAY_START;
+      let n = 0;
       for (const [a, b] of freeOn(d, events, tasks, { skipId: task.id, from: Math.max(DAY_START, earliest), buffer: o.buffer })) {
         const start = Math.ceil(a / SNAP) * SNAP;
-        if (b - start >= task.minutes) { out.push({ date: d, start, minutes: task.minutes }); break; }
+        if (b - start < task.minutes) continue;
+        out.push({ date: d, start, minutes: task.minutes, ...(task.due && d > task.due ? { late: true } : {}) });
+        if (++n >= perDay || out.length >= limit) break;
       }
     }
     return out;

@@ -334,6 +334,7 @@
   .sug .t { font-weight: 600; }
   .sug:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
   .sug.proposed { z-index: 3; }
+  .sug.late { --c: var(--ds-warn); opacity: .85; }
   .mi.proposed { border: 1px dashed var(--c); background: transparent; color: var(--c); }
   .plan-bar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
   .plan-bar .grow { flex: 1; }
@@ -1224,19 +1225,20 @@ function renderWeek() {
   }
   $('cal-scroll').scrollTop = scrollTop;
 
-  // Free slots for the selected task, from today (or the first day shown) to its due date.
+  // Free slots for the selected task on the days shown from today: every free gap it fits
+  // in (up to 4 a day), and after its due date too, marked late.
   if (sel && !sel.done && last >= today) {
     const from = first < today ? today : first;
     const selEx = !sel.due ? examOf(sel) : null;
-    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 7, buffer: buffer() })
+    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 60, perDay: 4, pastDue: true, buffer: buffer() })
       .filter(s => !(s.date === sel.date && s.start === sel.start));
     for (const s of slots) {
       const col = body.querySelector(`.col[data-date="${s.date}"]`);
       if (!col) continue;
-      const b = el('button', 'sug ' + colourClass(sel));
-      b.append(el('div', 't', '+ ' + sel.title), el('div', '', `${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}`));
+      const b = el('button', 'sug ' + colourClass(sel) + (s.late ? ' late' : ''));
+      b.append(el('div', 't', '+ ' + sel.title), el('div', '', `${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}${s.late ? ' · after its deadline' : ''}`));
       b.style.top = minToPx(s.start) + 'px'; b.style.height = minToPx(s.minutes) - 2 + 'px';
-      b.title = 'Plan it here';
+      b.title = s.late ? 'Plan it here (after its deadline)' : 'Plan it here';
       b.onclick = e => { e.stopPropagation(); updateTask(sel.id, { date: s.date, start: s.start }, 'Planned'); };
       col.append(b);
     }
@@ -1434,7 +1436,7 @@ function renderSelected() {
   f.append(el('span', '', '⚑ Deadline'), el('b', t.due && P.daysBetween(todayStr(), t.due) <= 1 ? 'bad' : '', t.due ? `${fmtShortDay(t.due)}, ${dueRel(t)}` : 'No due date'));
   card.append(f);
   if (!t.done) {
-    const p = el('p', 'hint', 'Dashed blocks are free slots before it is due. Click one to plan it there.');
+    const p = el('p', 'hint', 'Dashed blocks are the free slots it fits in, up to 4 a day; orange ones are after its deadline. Click one to plan it there.');
     p.style.marginTop = '8px'; card.append(p);
   }
   const a = el('div', 'sel-actions');

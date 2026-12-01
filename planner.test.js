@@ -155,3 +155,12 @@ test('auto-plan keeps to the daily cap, the paper cap, study hours and breaks', 
   assert.deepStrictEqual(l.late, [{ id: 'big', due: '2026-12-02' }]);
   assert.strictEqual(l.plan[0].date, '2026-12-03');
 });
+
+test('suggested slots: every gap a day up to perDay, and late ones after the deadline', () => {
+  const ev = [{ date: '2026-12-02', start: 600, end: 660 }, { date: '2026-12-02', start: 780, end: 840 }];
+  const task = { id: 't', minutes: 60, due: '2026-12-02' };
+  const s = P.suggestSlots(task, ev, [], { from: '2026-12-02', days: 2, perDay: 4, limit: 20, pastDue: true });
+  assert.deepStrictEqual(s.filter(x => x.date === '2026-12-02').map(x => x.start), [480, 660, 840]);
+  assert.ok(s.filter(x => x.date === '2026-12-03').every(x => x.late));
+  assert.strictEqual(P.suggestSlots(task, ev, [], { from: '2026-12-02', days: 2 }).length, 1, 'default: first gap, to the deadline');
+});
