@@ -415,6 +415,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.5.5 — 2026-12-01
+- The planned day and the deadline look different everywhere: ◷ planned day and time in
+  the accent colour, ⚑ deadline in orange (red once late), on Tasks and Today, in the task
+  dialog ("Planned for (the day you do it)", "Deadline") and in the bulk bar.
+
 ### v0.5.4 — 2026-12-01
 - Time around calendar events is kept clear for getting there and back (30 minutes by
   default, Settings → Planning): it is not counted as free and no slot is suggested in it.

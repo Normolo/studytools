@@ -410,6 +410,13 @@
   .row .tt { flex: 1; min-width: 0; cursor: pointer; }
   .row .tt .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .row .when { font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
+  .row .dates { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .dchip { font-size: 12px; padding: 2px 8px; border-radius: var(--ds-radius-pill); font-variant-numeric: tabular-nums; }
+  .dchip.plan { color: var(--ds-accent); background: var(--ds-accent-tint); }
+  .dchip.due { color: var(--ds-warn); background: var(--ds-warn-bg); }
+  .dchip.due.late { color: var(--ds-bad); background: var(--ds-bad-bg); }
+  .dchip.none { color: var(--ds-faint); }
+  .row.done .dchip { opacity: .7; }
   .row.done .tt > div:first-child { text-decoration: line-through; color: var(--muted); }
   .group-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 4px; }
   .group-title:first-child { margin-top: 0; }
@@ -671,10 +678,10 @@
     <div class="form">
       <div class="full"><label for="f-title">Title</label><input type="text" id="f-title" required maxlength="300" autocomplete="off"></div>
       <div><label for="f-subject">Subject</label><select id="f-subject"></select></div>
-      <div><label for="f-due">Due</label><input type="date" id="f-due"></div>
-      <div><label for="f-date">Planned for</label><input type="date" id="f-date"></div>
-      <div><label for="f-start">At</label><input type="time" id="f-start" step="900"></div>
       <div><label for="f-len">Length</label><select id="f-len"></select></div>
+      <div><label for="f-date">◷ Planned for (the day you do it)</label><input type="date" id="f-date"></div>
+      <div><label for="f-start">At</label><input type="time" id="f-start" step="900"></div>
+      <div><label for="f-due">⚑ Deadline</label><input type="date" id="f-due"></div>
       <div></div>
       <div class="full"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="8000"></textarea></div>
     </div>
@@ -742,6 +749,20 @@ function whenText(t) {
   if (!t.date) return 'Not planned';
   const day = t.date === todayStr() ? 'Today' : fmtShortDay(t.date);
   return t.start === null ? day : `${day}, ${P.fmtTime(t.start)} to ${P.fmtTime(t.start + t.minutes)}`;
+}
+// The two dates of a task, told apart at a glance: when you plan to do it
+// (accent, a clock) and when it is due (warn colour, a flag; red once late).
+function dateChips(t, opts) {
+  const o = opts || {}, box = el('div', 'when dates');
+  if (t.date && !o.noPlanned) {
+    const p = el('span', 'dchip plan', '◷ ' + whenText(t)); p.title = 'Planned: the day you will do it'; box.append(p);
+  } else if (!t.date && o.unplanned) box.append(el('span', 'dchip none', 'Not planned'));
+  if (t.due && !(t.done && o.doneNoDue)) {
+    const n = P.daysBetween(todayStr(), t.due);
+    const d = el('span', 'dchip due' + (!t.done && n < 0 ? ' late' : ''), '⚑ ' + dueText(t));
+    d.title = 'Deadline: ' + fmtShortDay(t.due); box.append(d);
+  }
+  return box;
 }
 function hours(min) { return (Math.round(min / 15) / 4) + ' h'; }
 
@@ -1324,9 +1345,9 @@ function renderSelected() {
   const subj = el('b');
   if (s) subj.append(el('span', 'pill s' + s.colour, s.name)); else { subj.textContent = 'None'; subj.className = 'muted'; }
   f.append(el('span', '', 'Subject'), subj);
-  f.append(el('span', '', 'Planned'), el('b', '', whenText(t)));
+  f.append(el('span', '', '◷ Planned'), el('b', '', whenText(t)));
   f.append(el('span', '', 'Length'), el('b', '', P.fmtLength(t.minutes)));
-  f.append(el('span', '', 'Due'), el('b', t.due && P.daysBetween(todayStr(), t.due) <= 1 ? 'bad' : '', t.due ? `${fmtShortDay(t.due)}, ${dueRel(t)}` : 'No due date'));
+  f.append(el('span', '', '⚑ Deadline'), el('b', t.due && P.daysBetween(todayStr(), t.due) <= 1 ? 'bad' : '', t.due ? `${fmtShortDay(t.due)}, ${dueRel(t)}` : 'No due date'));
   card.append(f);
   if (!t.done) {
     const p = el('p', 'hint', 'Dashed blocks are free slots before it is due. Click one to plan it there.');
@@ -1639,7 +1660,7 @@ function taskRow(t, when, pickable) {
   if (s) meta.append(el('span', 'pill s' + s.colour, s.name), document.createTextNode(' '));
   meta.append(document.createTextNode(P.fmtLength(t.minutes)));
   tt.append(el('div', '', t.title), meta);
-  r.append(c, tt, el('div', 'when', when));
+  r.append(c, tt, when instanceof Node ? when : el('div', 'when', when));
   return r;
 }
 
@@ -1668,16 +1689,16 @@ function renderToday() {
   const due = $('due-list'); due.innerHTML = '';
   const coming = open.filter(t => t.due).sort((a, b) => a.due.localeCompare(b.due)).slice(0, 8);
   if (!coming.length) due.append(el('div', 'empty', 'Nothing due.'));
-  for (const t of coming) due.append(taskRow(t, dueText(t) + (t.date ? '' : ', not planned')));
+  for (const t of coming) due.append(taskRow(t, dateChips(t, { unplanned: true })));
 }
 
 function renderTasks() {
   const box = $('tasks-list'); box.innerHTML = '';
   const groups = [
-    ['To slot in', data.tasks.filter(t => !t.done && !t.date), t => t.due ? dueText(t) : ''],
+    ['To slot in', data.tasks.filter(t => !t.done && !t.date), t => dateChips(t)],
     ['Planned', data.tasks.filter(t => !t.done && t.date)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)), whenText],
-    ['Done', data.tasks.filter(t => t.done), whenText],
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1)), t => dateChips(t)],
+    ['Done', data.tasks.filter(t => t.done), t => dateChips(t, { doneNoDue: true })],
   ];
   $('tasks-sub').textContent = `${data.tasks.filter(t => !t.done).length} open`;
   for (const id of [...picked]) if (!taskById(id)) picked.delete(id);
@@ -1738,10 +1759,10 @@ function renderBulkBar() {
     i.onchange = () => { if (i.value) bulkUpdate(() => ({ [key]: i.value }), words + ' ' + fmtShortDay(i.value)); };
     l.append(i); bar.append(l);
   };
-  dateField('Due', 'due', 'Due');
-  dateField('Plan for', 'date', 'Planned for');
+  dateField('◷ Plan for', 'date', 'Planned for');
+  dateField('⚑ Deadline', 'due', 'Due');
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
-  B('No due date', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
+  B('No deadline', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
   B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
   B('Mark done', () => bulkUpdate(() => ({ done: true }), 'Done'));
   B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
