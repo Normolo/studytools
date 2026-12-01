@@ -7,6 +7,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const Planner = require('./planner.js'); // pure planning logic, shared with the page
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -51,6 +52,7 @@ function appVersion() {
 const THEMES = ['auto', 'light', 'dark'];
 const DEFAULT_SETTINGS = {
   weekStartsOn: 1,          // 0 = Sunday, 1 = Monday
+  sampleCalendar: true,     // show sample calendar events until Google Calendar is connected
 };
 
 function freshData() {
@@ -153,8 +155,40 @@ function sanitizeSettings(input, prev) {
   const out = { ...prev };
   if (input && typeof input === 'object') {
     if ([0, 1].includes(input.weekStartsOn)) out.weekStartsOn = input.weekStartsOn;
+    if (typeof input.sampleCalendar === 'boolean') out.sampleCalendar = input.sampleCalendar;
   }
   return out;
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+// Run a sanitiser; its errors are the person's input being wrong: a 400.
+function clean(fn) {
+  try { return fn(); } catch (e) { throw httpError(400, e.message); }
+}
+
+function checkSubject(d, t) {
+  if (t.subject !== null && !d.subjects.some(s => s.id === t.subject)) throw httpError(400, 'No such subject');
+}
+
+function sanitizeSubject(input, prev, d) {
+  if (!input || typeof input !== 'object') throw new Error('A subject must be an object');
+  const s = prev ? { ...prev } : { name: '', colour: d.subjects.length % Planner.SUBJECT_COLOURS };
+  if (input.name !== undefined) {
+    if (typeof input.name !== 'string') throw new Error('The name must be text');
+    s.name = input.name.trim().slice(0, 80);
+  }
+  if (!s.name) throw new Error('A subject needs a name');
+  if (input.colour !== undefined) {
+    if (!Number.isInteger(input.colour) || input.colour < 0 || input.colour >= Planner.SUBJECT_COLOURS) throw new Error('No such colour');
+    s.colour = input.colour;
+  }
+  if (d.subjects.some(x => x.id !== (prev && prev.id) && x.name.toLowerCase() === s.name.toLowerCase())) {
+    throw new Error('There is already a subject with that name');
+  }
+  return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,6 +257,7 @@ const STATIC_ASSETS = {
   '/icon-512.png':         ['image/png', 'max-age=86400'],
   '/manifest.webmanifest': ['application/manifest+json', 'max-age=86400'],
   '/marked.min.js':        ['text/javascript; charset=utf-8', 'max-age=86400'],
+  '/planner.js':           ['text/javascript; charset=utf-8', 'no-cache'],
 };
 
 // ---------------------------------------------------------------------------
@@ -514,6 +549,124 @@ async function handle(req, res) {
     d.settings = sanitizeSettings(body, d.settings);
     saveData(d);
     return send(res, 200, d.settings);
+  }
+
+  // ---- Tasks ---------------------------------------------------------------
+  if (method === 'POST' && p === '/api/tasks') {
+    const body = await readBody(req);
+    const d = loadData();
+    const t = clean(() => Planner.sanitizeTask(body, null));
+    checkSubject(d, t);
+    const now = new Date().toISOString();
+    const task = { id: newId(), ...t, createdAt: now, updatedAt: now };
+    d.tasks.push(task);
+    saveData(d);
+    return send(res, 201, task);
+  }
+
+  let m;
+  if ((m = /^\/api\/tasks\/([\w-]+)(\/split)?$/.exec(p))) {
+    const d = loadData();
+    const i = d.tasks.findIndex(t => t.id === m[1]);
+    if (i === -1) return send(res, 404, { error: 'No such task' });
+    if (method === 'PUT' && !m[2]) {
+      const body = await readBody(req);
+      const t = clean(() => Planner.sanitizeTask(body, d.tasks[i]));
+      checkSubject(d, t);
+      d.tasks[i] = { ...t, id: d.tasks[i].id, createdAt: d.tasks[i].createdAt, updatedAt: new Date().toISOString() };
+      saveData(d);
+      return send(res, 200, d.tasks[i]);
+    }
+    if (method === 'DELETE' && !m[2]) {
+      const [gone] = d.tasks.splice(i, 1);
+      saveData(d);
+      return send(res, 200, gone);
+    }
+    if (method === 'POST' && m[2]) {
+      const body = await readBody(req);
+      const [a, b] = clean(() => Planner.splitTask(d.tasks[i], body.firstMinutes));
+      const now = new Date().toISOString();
+      d.tasks[i] = { ...a, updatedAt: now };
+      const nb = { id: newId(), ...b, createdAt: now, updatedAt: now };
+      if (!nb.sample) delete nb.sample;
+      d.tasks.splice(i + 1, 0, nb);
+      saveData(d);
+      return send(res, 200, { first: d.tasks[i], second: nb });
+    }
+    return send(res, 405, { error: 'Method not allowed' });
+  }
+
+  // ---- Subjects ------------------------------------------------------------
+  if (method === 'POST' && p === '/api/subjects') {
+    const body = await readBody(req);
+    const d = loadData();
+    const s = clean(() => sanitizeSubject(body, null, d));
+    d.subjects.push({ id: newId(), ...s });
+    saveData(d);
+    return send(res, 201, d.subjects[d.subjects.length - 1]);
+  }
+  if ((m = /^\/api\/subjects\/([\w-]+)$/.exec(p))) {
+    const d = loadData();
+    const i = d.subjects.findIndex(s => s.id === m[1]);
+    if (i === -1) return send(res, 404, { error: 'No such subject' });
+    if (method === 'PUT') {
+      const body = await readBody(req);
+      d.subjects[i] = { ...clean(() => sanitizeSubject(body, d.subjects[i], d)), id: d.subjects[i].id };
+      saveData(d);
+      return send(res, 200, d.subjects[i]);
+    }
+    if (method === 'DELETE') {
+      const [gone] = d.subjects.splice(i, 1);
+      for (const t of d.tasks) if (t.subject === gone.id) t.subject = null;   // tasks stay, without a subject
+      saveData(d);
+      return send(res, 200, gone);
+    }
+    return send(res, 405, { error: 'Method not allowed' });
+  }
+
+  // ---- Calendar --------------------------------------------------------------
+  // The person's other calendars, read only. Until Google Calendar is
+  // connected this returns sample events (demo: true) so the Week page can be
+  // tried out; the page says so.
+  if (method === 'GET' && p === '/api/calendar') {
+    const from = url.searchParams.get('from');
+    const days = Math.min(42, Math.max(1, parseInt(url.searchParams.get('days'), 10) || 7));
+    if (!Planner.validDate(from)) return send(res, 400, { error: 'from must be a date (YYYY-MM-DD)' });
+    const to = Planner.addDays(from, days - 1);
+    const d = loadData();
+    let events = [];
+    if (d.settings.sampleCalendar !== false) {
+      // One sample week, repeated, anchored to the configured week start.
+      const ws = Planner.weekStart(from, d.settings.weekStartsOn);
+      for (let w = ws; w <= to; w = Planner.addDays(w, 7)) events.push(...Planner.sampleEvents(w));
+      events = events.filter(e => e.date >= from && e.date <= to);
+    }
+    return send(res, 200, { demo: true, from, to, events });
+  }
+
+  // ---- Sample data ---------------------------------------------------------
+  if (method === 'POST' && p === '/api/sample') {
+    const body = await readBody(req);
+    const d = loadData();
+    if (!Planner.validDate(body.today)) return send(res, 400, { error: 'today must be a date' });
+    if (d.tasks.some(t => t.sample)) return send(res, 409, { error: 'The sample tasks are already there' });
+    const s = Planner.sampleData(body.today);
+    const now = new Date().toISOString();
+    for (const sub of s.subjects) if (!d.subjects.some(x => x.id === sub.id)) d.subjects.push(sub);
+    for (const t of s.tasks) d.tasks.push({ id: newId(), ...t, createdAt: now, updatedAt: now });
+    saveData(d);
+    return send(res, 200, { tasks: s.tasks.length });
+  }
+  if (method === 'DELETE' && p === '/api/sample') {
+    const d = loadData();
+    const before = d.tasks.length;
+    d.tasks = d.tasks.filter(t => !t.sample);
+    const sampleSubjects = new Set(d.subjects.filter(x => x.sample).map(x => x.id));
+    // A sample subject a real task uses is kept, and becomes a real one.
+    for (const x of d.subjects) if (x.sample && d.tasks.some(t => t.subject === x.id)) { delete x.sample; sampleSubjects.delete(x.id); }
+    d.subjects = d.subjects.filter(x => !sampleSubjects.has(x.id));
+    saveData(d);
+    return send(res, 200, { removed: before - d.tasks.length });
   }
 
   if (p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });

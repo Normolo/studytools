@@ -76,10 +76,10 @@ LOCK=/run/studytools-deploy.lock
 
 # Everything the installed app is made of. A file missing from this list is
 # not copied.
-APP_FILES="server.js package.json marked.min.js index.html favicon.png apple-touch-icon.png icon-512.png manifest.webmanifest README.md"
+APP_FILES="server.js planner.js package.json marked.min.js index.html favicon.png apple-touch-icon.png icon-512.png manifest.webmanifest README.md"
 # The ones node loads once at startup: keep in step with the require() lines
 # at the top of server.js. A change to any of them restarts the service.
-RESTART_FILES="server.js"
+RESTART_FILES="server.js planner.js"
 
 CONTROL_SCRIPTS="deploy-runner.sh deploy-watch.sh github-deployment.sh"
 CONTROL_UNITS="studytools-deploy.path studytools-deploy.service studytools-watch.service studytools-watch.timer"

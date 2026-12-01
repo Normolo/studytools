@@ -5,9 +5,38 @@ A study planner with its own task interface that will sync with **Google Tasks**
 Node with no dependencies, one page, a JSON data store, the shared design language, and a
 bc9 install that updates itself from GitHub.
 
-**Where it is today (v0.1.0): the bare-bones shell.** The top bar and five pages (Today,
-Tasks, Planner, Subjects, Settings), theme switching, the data store, the docs page, the
-health check and the whole deploy setup. Tasks, subjects and the Google sync come next.
+**Where it is today (v0.2.0): planning works, on its own.** Tasks, subjects and the Week
+page are in. Google sign-in, and with it the sync with Google Tasks and your real Google
+Calendar, comes next. Until then the Week page shows sample calendar events.
+
+## How planning works
+
+A task is a **task, not a calendar event**: it has a day you plan to do it, a start time
+and a length, and separately a due date. That is how Google Tasks thinks of it too (a task
+with a date). Google's API keeps only the date, so the time and length live here; once
+the sync is in, the Google Task's date is the day you plan to do it.
+
+- **Week** shows your whole week: your calendar's events in grey (read only), your
+  planned tasks in their subject's colour, and each day's due dates as ⚑ flags. Each day
+  says how much of 8:00 to 22:00 is still free, with a bar of busy, study and free time.
+- **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
+  and dashed blocks show the first free slot long enough for it on each day up to its due
+  date: click one to plan it there.
+- **Dragging** works like a calendar app: drag a task to move it (it snaps to 15
+  minutes), drag its bottom edge to change its length, drag it onto *To slot in* to
+  unplan it. The block follows the pointer and is saved on drop. **Undo** (the button in
+  the message, or Ctrl+Z / ⌘Z) takes back the last change. Touch works too.
+- **Split** turns one task into "part 1" (keeping its slot) and "part 2" (waiting to
+  be slotted in), for work that needs two sittings.
+- Click an empty time to add a task there; double-click a task to edit it. Esc closes the
+  selection, Delete deletes the selected task, ← and → change week.
+- **Today** lists today's and tomorrow's plan and what is coming due. **Tasks** lists
+  everything; **Subjects** sets each subject's colour.
+- **Settings → Trying it out** adds or removes sample tasks (marked as samples, so removing
+  them never touches your own) and shows or hides the sample calendar events.
+
+On a phone the Week page shows three days at a time, with *To slot in* as a strip above
+the calendar.
 
 ## Running it by hand
 
@@ -221,7 +250,8 @@ the sync arrives.
 | File | Purpose |
 |---|---|
 | `server.js` | HTTP server (built-in modules only): page, docs, `/healthz`, `/api/*`, data store |
-| `index.html` | The page: top bar and the Today, Tasks, Planner, Subjects and Settings pages |
+| `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
+| `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
 | `marked.min.js` | Markdown renderer for the docs page, vendored (no CDN) |
 | `favicon.png`, `apple-touch-icon.png`, `icon-512.png`, `manifest.webmanifest` | Browser and home-screen icons |
@@ -229,7 +259,7 @@ the sync arrives.
 | `deploy/` | The root runner, the unprivileged watcher, the GitHub reporter, and env file templates |
 | `systemd/` | The app's unit, and the runner's and watcher's units |
 | `design/` | The shared design language from Normolo/design-system, and its checks |
-| `server.test.js`, `tests/deploy-test.sh` | Tests |
+| `planner.test.js`, `server.test.js`, `tests/deploy-test.sh` | Tests |
 
 ## API
 
@@ -239,7 +269,14 @@ the sync arrives.
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
 | GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups}`; `500 {ok:false}` when `data.json` is unreadable |
 | GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
-| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1) |
+| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false) |
+| POST | `/api/tasks` | Add a task: `title`, `notes`, `subject`, `due`, `date` (the planned day), `start` (minutes after midnight), `minutes` (length) |
+| PUT | `/api/tasks/:id` | Change any of those fields, or `done` |
+| DELETE | `/api/tasks/:id` | Delete a task |
+| POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
+| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5). Deleting one keeps its tasks |
+| GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Calendar events for the Week page. Sample events (`demo: true`) until Google Calendar is connected |
+| POST, DELETE | `/api/sample` | Add (`{today}`) or remove the sample tasks and subjects |
 | GET | `/api/events` | Server-sent events: `change` after every save, so other tabs re-fetch |
 
 ## Data
@@ -259,6 +296,13 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.2.0 — 2026-12-01
+- Tasks with a planned day, time and length, and a separate due date. Subjects with colours.
+- Week page: the whole week with calendar events, free time per day and due dates; drag to
+  move, drag the edge to resize (15-minute snap), drag from *To slot in*, undo; suggested
+  free slots for the selected task; split. Three days at a time on a phone.
+- Today and Tasks pages; sample tasks and sample calendar events to try it out.
 
 ### v0.1.0 — 2026-12-01
 - First version: the bare-bones shell. Top bar with Today, Tasks, Planner, Subjects and

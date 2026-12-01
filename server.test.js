@@ -34,7 +34,7 @@ test('serves the docs page with the vendored markdown renderer', async () => {
 test('every static asset the server names exists, and deploy.sh installs it', () => {
   const deploy = fs.readFileSync(path.join(__dirname, 'deploy.sh'), 'utf8');
   const appFiles = deploy.match(/^APP_FILES="([^"]+)"/m)[1].split(/\s+/);
-  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js',
+  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js',
                    'index.html', 'server.js', 'package.json', 'README.md']) {
     assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing');
     assert.ok(appFiles.includes(f), f + ' is not in APP_FILES');
@@ -52,7 +52,7 @@ test('healthz is ok on a fresh install', async () => {
 test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0 });
+  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
@@ -79,4 +79,50 @@ test('a corrupt data.json fails healthz and refuses saves', async () => {
   assert.strictEqual(fs.readFileSync(file, 'utf8'), '{broken', 'the broken file was not overwritten');
   fs.writeFileSync(file, good);
   assert.strictEqual((await fetch(base + '/healthz')).status, 200, 'recovers once restored');
+});
+
+test('tasks: create, move, split, delete', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  let r = await j('POST', '/api/tasks', { title: 'Essay', minutes: 120, due: '2026-12-04' });
+  assert.strictEqual(r.status, 201);
+  const id = r.body.id;
+  r = await j('PUT', '/api/tasks/' + id, { date: '2026-12-02', start: 600 });
+  assert.deepStrictEqual([r.body.date, r.body.start, r.body.minutes, r.body.due], ['2026-12-02', 600, 120, '2026-12-04']);
+  r = await j('PUT', '/api/tasks/' + id, { start: 'noon' });
+  assert.strictEqual(r.status, 400);
+  r = await j('PUT', '/api/tasks/' + id, { subject: 'nope' });
+  assert.strictEqual(r.status, 400, 'an unknown subject is refused');
+  r = await j('POST', `/api/tasks/${id}/split`, {});
+  assert.strictEqual(r.body.second.title, 'Essay (part 2)');
+  assert.strictEqual(r.body.second.date, null);
+  r = await j('DELETE', '/api/tasks/' + id);
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual((await j('DELETE', '/api/tasks/' + id)).status, 404);
+});
+
+test('subjects: deleting one keeps its tasks', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const s = (await j('POST', '/api/subjects', { name: 'Physics' })).body;
+  assert.strictEqual((await j('POST', '/api/subjects', { name: 'physics' })).status, 400, 'no duplicate names');
+  const t = (await j('POST', '/api/tasks', { title: 'Lab', subject: s.id })).body;
+  await j('DELETE', '/api/subjects/' + s.id);
+  const d = (await j('GET', '/api/data')).body;
+  assert.strictEqual(d.tasks.find(x => x.id === t.id).subject, null);
+});
+
+test('sample tasks come and go without touching real ones', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const before = (await j('GET', '/api/data')).body.tasks.length;
+  assert.strictEqual((await j('POST', '/api/sample', { today: '2026-12-01' })).status, 200);
+  assert.strictEqual((await j('POST', '/api/sample', { today: '2026-12-01' })).status, 409);
+  const r = await j('DELETE', '/api/sample');
+  assert.ok(r.body.removed > 0);
+  assert.strictEqual((await j('GET', '/api/data')).body.tasks.length, before);
+});
+
+test('calendar: sample events for the days asked', async () => {
+  const r = await fetch(base + '/api/calendar?from=2026-12-01&days=3').then(r => r.json());
+  assert.strictEqual(r.demo, true);
+  assert.ok(r.events.length > 0 && r.events.every(e => e.date >= '2026-12-01' && e.date <= '2026-12-03'));
+  assert.strictEqual((await fetch(base + '/api/calendar?from=soon')).status, 400);
 });

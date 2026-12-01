@@ -1,0 +1,83 @@
+'use strict';
+// The planning logic shared by the page and the server. Run with: node --test
+const test = require('node:test');
+const assert = require('node:assert');
+const P = require('./planner.js');
+
+test('dates: add days, week start, days between', () => {
+  assert.strictEqual(P.addDays('2026-12-31', 1), '2027-01-01');
+  assert.strictEqual(P.addDays('2026-03-29', 1), '2026-03-30', 'a clock change does not skip a day');
+  assert.strictEqual(P.weekStart('2026-12-01', 1), '2026-11-30');   // Tuesday -> Monday
+  assert.strictEqual(P.weekStart('2026-12-06', 1), '2026-11-30');   // Sunday -> the Monday before
+  assert.strictEqual(P.weekStart('2026-12-06', 0), '2026-12-06');
+  assert.strictEqual(P.daysBetween('2026-12-01', '2026-12-04'), 3);
+  assert.ok(P.validDate('2028-02-29') && !P.validDate('2026-02-30') && !P.validDate('1 Dec'));
+});
+
+test('times and lengths read naturally', () => {
+  assert.strictEqual(P.fmtTime(9 * 60 + 5), '9:05');
+  assert.strictEqual(P.fmtLength(45), '45 min');
+  assert.strictEqual(P.fmtLength(90), '1 h 30 min');
+  assert.strictEqual(P.fmtLength(120), '2 h');
+  assert.strictEqual(P.snap(67), 60);
+  assert.strictEqual(P.snap(68), 75);
+});
+
+test('a new task: defaults, and what is refused', () => {
+  const t = P.sanitizeTask({ title: '  Problem sheet 4 ' }, null);
+  assert.deepStrictEqual(t, { title: 'Problem sheet 4', notes: '', subject: null, due: null, date: null, start: null, minutes: 60, done: false });
+  assert.throws(() => P.sanitizeTask({ title: ' ' }, null), /needs a title/);
+  assert.throws(() => P.sanitizeTask({ title: 'x', due: '2026-13-01' }, null), /due date/);
+  assert.throws(() => P.sanitizeTask({ title: 'x', minutes: 10 }, null), /length/);
+  assert.throws(() => P.sanitizeTask({ title: 'x', start: 24 * 60 }, null), /start time/);
+});
+
+test('an update keeps what it does not name; no day means no time', () => {
+  const prev = P.sanitizeTask({ title: 'x', date: '2026-12-01', start: 600, minutes: 90, due: '2026-12-04' }, null);
+  const moved = P.sanitizeTask({ start: 660 }, prev);
+  assert.strictEqual(moved.start, 660);
+  assert.strictEqual(moved.due, '2026-12-04');
+  const unplanned = P.sanitizeTask({ date: null }, prev);
+  assert.strictEqual(unplanned.start, null);
+  const late = P.sanitizeTask({ start: 23 * 60 + 30 }, prev);
+  assert.strictEqual(late.minutes, 30, 'a task never runs past midnight');
+});
+
+test('split: part 1 keeps its slot, part 2 waits to be slotted in', () => {
+  const t = { id: 'a', title: 'Lab report', notes: 'n', subject: 's', due: '2026-12-07', date: '2026-12-02', start: 840, minutes: 180, done: false };
+  const [a, b] = P.splitTask(t);
+  assert.strictEqual(a.title, 'Lab report (part 1)');
+  assert.strictEqual(a.minutes, 90);
+  assert.strictEqual(a.start, 840);
+  assert.deepStrictEqual([b.title, b.minutes, b.date, b.due, b.subject], ['Lab report (part 2)', 90, null, '2026-12-07', 's']);
+  const [, c] = P.splitTask({ ...b, title: 'Lab report (part 2)' });
+  assert.strictEqual(c.title, 'Lab report (part 3)');
+  assert.throws(() => P.splitTask({ ...t, minutes: 15 }), /too short/);
+});
+
+test('free time skips calendar events and planned tasks', () => {
+  const d = '2026-12-01';
+  const events = [{ date: d, start: 9 * 60, end: 11 * 60 }, { date: d, start: 10 * 60, end: 12 * 60 }];
+  const tasks = [{ id: 't', date: d, start: 14 * 60, minutes: 60, done: false }];
+  assert.deepStrictEqual(P.busyOn(d, events, tasks), [[540, 720], [840, 900]]);
+  assert.deepStrictEqual(P.freeOn(d, events, tasks), [[480, 540], [720, 840], [900, 1320]]);
+  assert.deepStrictEqual(P.freeOn(d, events, tasks, { skipId: 't' }), [[480, 540], [720, 1320]]);
+});
+
+test('suggested slots: one a day, from now, up to the due date', () => {
+  const task = { id: 'x', minutes: 90, due: '2026-12-03', date: null, start: null };
+  const events = [{ date: '2026-12-01', start: 8 * 60, end: 13 * 60 }, { date: '2026-12-02', start: 8 * 60, end: 22 * 60 }];
+  const s = P.suggestSlots(task, events, [], { from: '2026-12-01', days: 7, today: '2026-12-01', nowMin: 14 * 60 + 5 });
+  assert.deepStrictEqual(s, [
+    { date: '2026-12-01', start: 14 * 60 + 15, minutes: 90 },   // after now, on the quarter hour
+    { date: '2026-12-03', start: 8 * 60, minutes: 90 },         // Wednesday is full; nothing after the due date
+  ]);
+});
+
+test('sample data is all marked as sample', () => {
+  const s = P.sampleData('2026-12-01');
+  assert.ok(s.tasks.length >= 5 && s.tasks.every(t => t.sample));
+  assert.ok(s.subjects.every(x => x.sample));
+  for (const t of s.tasks) assert.deepStrictEqual(P.sanitizeTask(t, null), { ...P.sanitizeTask(t, null) });
+  assert.ok(P.sampleEvents('2026-11-30').every(e => e.end > e.start && P.validDate(e.date)));
+});

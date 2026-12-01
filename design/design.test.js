@@ -63,7 +63,7 @@ test('no letter-spaced text (only the brand\'s negative tracking)', () => {
 // Words that keep their capital mid-label: the app's page names, the services it
 // talks to, days and months. Anything else capitalised after the first word of a
 // heading, label, button, table head or option is Title Case.
-const PROPER = new Set(['Today', 'Tasks', 'Planner', 'Subjects', 'Settings', 'Google', 'Calendar',
+const PROPER = new Set(['Today', 'Tasks', 'Week', 'Planner', 'Subjects', 'Settings', 'Google', 'Calendar',
   'Cloudflare', 'Tailscale', 'Studytools',
   'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);

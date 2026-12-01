@@ -1,0 +1,210 @@
+// Pure planning logic, shared by the page (as a <script>) and the server and
+// tests (as a module). No DOM, no I/O.
+//
+// A task is a task, not a calendar event: it has a day you plan to do it
+// (`date`), optionally a start time on that day (`start`, minutes after
+// midnight) and a length (`minutes`), and separately a due date (`due`).
+// Google Tasks only keeps the date, so `start` and `minutes` live here.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Planner = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const SNAP = 15;                         // minutes: drag and resize snap to this
+  const DAY_START = 8 * 60;                // the day for suggestions: 8:00 ...
+  const DAY_END = 22 * 60;                 // ... to 22:00
+  const MIN_LEN = 15;
+  const MAX_LEN = 12 * 60;
+  const SUBJECT_COLOURS = 6;               // accent, accent-2, good, yellow, cyan, warn
+
+  const ISO = /^\d{4}-\d{2}-\d{2}$/;
+  function validDate(s) {
+    if (typeof s !== 'string' || !ISO.test(s)) return false;
+    const d = new Date(s + 'T00:00:00Z');
+    return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+  }
+
+  // Dates are plain 'YYYY-MM-DD' strings in the person's own time zone, so
+  // arithmetic on them is done in UTC, where a day is always 24 hours.
+  function addDays(s, n) {
+    const d = new Date(s + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function dayOfWeek(s) { return new Date(s + 'T00:00:00Z').getUTCDay(); }
+  function weekStart(s, startsOn) { return addDays(s, -((dayOfWeek(s) - (startsOn || 0) + 7) % 7)); }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+  function snap(min) { return Math.round(min / SNAP) * SNAP; }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+  function fmtTime(min) {
+    const h = Math.floor(min / 60), m = min % 60;
+    return h + ':' + String(m).padStart(2, '0');
+  }
+  function fmtLength(min) {
+    if (min < 60) return min + ' min';
+    const h = Math.floor(min / 60), m = min % 60;
+    return h + ' h' + (m ? ' ' + m + ' min' : '');
+  }
+
+  // Clean a task coming from the page. `prev` is the stored task for an
+  // update (fields not in `input` keep their value), or null for a new one.
+  // Throws an Error with a message fit for the person on bad input.
+  function sanitizeTask(input, prev) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('A task must be an object');
+    const t = prev ? { ...prev } : { title: '', notes: '', subject: null, due: null, date: null, start: null,
+                                     minutes: 60, done: false };
+    const has = k => Object.prototype.hasOwnProperty.call(input, k);
+    if (has('title')) {
+      if (typeof input.title !== 'string') throw new Error('The title must be text');
+      t.title = input.title.trim().slice(0, 300);
+    }
+    if (!t.title) throw new Error('A task needs a title');
+    if (has('notes')) t.notes = typeof input.notes === 'string' ? input.notes.slice(0, 8000) : '';
+    if (has('subject')) t.subject = typeof input.subject === 'string' && input.subject ? input.subject : null;
+    for (const k of ['due', 'date']) {
+      if (!has(k)) continue;
+      if (input[k] === null || input[k] === '') t[k] = null;
+      else if (validDate(input[k])) t[k] = input[k];
+      else throw new Error(`${k === 'due' ? 'The due date' : 'The planned day'} is not a date`);
+    }
+    if (has('start')) {
+      if (input.start === null || input.start === '') t.start = null;
+      else if (Number.isInteger(input.start) && input.start >= 0 && input.start < 24 * 60) t.start = input.start;
+      else throw new Error('The start time is not a time of day');
+    }
+    if (has('minutes')) {
+      if (!Number.isInteger(input.minutes) || input.minutes < MIN_LEN || input.minutes > MAX_LEN) {
+        throw new Error(`The length must be between ${MIN_LEN} minutes and ${MAX_LEN / 60} hours`);
+      }
+      t.minutes = input.minutes;
+    }
+    if (t.date === null) t.start = null;        // no day, no time
+    if (t.start !== null && t.start + t.minutes > 24 * 60) t.minutes = 24 * 60 - t.start;
+    if (has('done')) t.done = input.done === true;
+    if (has('sample')) t.sample = input.sample === true;
+    return t;
+  }
+
+  // Split a task in two: the first part keeps `firstMinutes`, the rest becomes
+  // a new unscheduled task "<title> (part N)" with the same subject and due date.
+  function splitTask(task, firstMinutes) {
+    const first = clamp(snap(firstMinutes || Math.round(task.minutes / 2)), MIN_LEN, task.minutes - MIN_LEN);
+    if (task.minutes < 2 * MIN_LEN) throw new Error('This task is too short to split');
+    const m = /^(.*) \(part (\d+)\)$/.exec(task.title);
+    const base = m ? m[1] : task.title;
+    const n = m ? Number(m[2]) + 1 : 2;
+    return [
+      { ...task, title: m ? task.title : base + ' (part 1)', minutes: first },
+      { title: `${base} (part ${n})`, notes: task.notes || '', subject: task.subject, due: task.due,
+        date: null, start: null, minutes: task.minutes - first, done: false, sample: task.sample === true || undefined },
+    ];
+  }
+
+  // The busy intervals of one day, [start, end) in minutes, merged and sorted:
+  // calendar events (timed ones only) and timed tasks, except `skipId`.
+  function busyOn(date, events, tasks, skipId) {
+    const iv = [];
+    for (const e of events || []) {
+      if (e.date === date && Number.isInteger(e.start) && Number.isInteger(e.end)) iv.push([e.start, e.end]);
+    }
+    for (const t of tasks || []) {
+      if (t.id !== skipId && !t.done && t.date === date && t.start !== null && t.start !== undefined) {
+        iv.push([t.start, t.start + t.minutes]);
+      }
+    }
+    iv.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const [a, b] of iv) {
+      if (out.length && a <= out[out.length - 1][1]) out[out.length - 1][1] = Math.max(out[out.length - 1][1], b);
+      else out.push([a, b]);
+    }
+    return out;
+  }
+
+  // Free gaps of one day between `from` and `to` (default 8:00 to 22:00).
+  function freeOn(date, events, tasks, opts) {
+    const o = opts || {};
+    const from = o.from !== undefined ? o.from : DAY_START, to = o.to !== undefined ? o.to : DAY_END;
+    const gaps = [];
+    let t = from;
+    for (const [a, b] of busyOn(date, events, tasks, o.skipId)) {
+      if (b <= t) continue;
+      if (a >= to) break;
+      if (a > t) gaps.push([t, Math.min(a, to)]);
+      t = Math.max(t, b);
+    }
+    if (t < to) gaps.push([t, to]);
+    return gaps.filter(([a, b]) => b - a >= (o.minLength || SNAP));
+  }
+
+  // Where `task` could go: for each day from `from` to its due date (or the
+  // `days` after `from` when it has none), the first free gap long enough for
+  // it, snapped to the quarter hour. Today starts at `nowMin`. At most `limit`.
+  function suggestSlots(task, events, tasks, opts) {
+    const o = opts || {};
+    const from = o.from, limit = o.limit || 5;
+    let last = addDays(from, (o.days || 7) - 1);
+    if (task.due && task.due < last) last = task.due;
+    const out = [];
+    for (let d = from; d <= last && out.length < limit; d = addDays(d, 1)) {
+      const earliest = d === o.today && Number.isInteger(o.nowMin)
+        ? Math.ceil(o.nowMin / SNAP) * SNAP : DAY_START;
+      for (const [a, b] of freeOn(d, events, tasks, { skipId: task.id, from: Math.max(DAY_START, earliest) })) {
+        const start = Math.ceil(a / SNAP) * SNAP;
+        if (b - start >= task.minutes) { out.push({ date: d, start, minutes: task.minutes }); break; }
+      }
+    }
+    return out;
+  }
+
+  // Sample calendar events for the week starting `ws`, shown until Google
+  // Calendar is connected, so the Week page can be tried out.
+  function sampleEvents(ws) {
+    const E = (day, h0, h1, title, calendar) => ({
+      id: `sample-${day}-${h0}`, date: addDays(ws, day), start: Math.round(h0 * 60), end: Math.round(h1 * 60),
+      title, calendar,
+    });
+    return [
+      E(0, 9, 11, 'Calculus lecture', 'Uni'), E(0, 13, 15, 'Physics lecture', 'Uni'), E(0, 18, 21, 'Shift at café', 'Work'),
+      E(1, 8, 9, 'Gym', 'Personal'), E(1, 13, 14, 'Data structures lecture', 'Uni'), E(1, 14, 16, 'Tutorial', 'Uni'),
+      E(1, 19, 20.5, 'Dinner with Sam', 'Personal'),
+      E(2, 11, 13, 'Calculus lecture', 'Uni'), E(2, 16, 17, 'Physics lab', 'Uni'), E(2, 18, 21, 'Shift at café', 'Work'),
+      E(3, 9, 10, 'Calculus lecture', 'Uni'), E(3, 12, 13, 'Office hours', 'Uni'), E(3, 15, 17, 'Data structures lab', 'Uni'),
+      E(4, 8, 9, 'Gym', 'Personal'), E(4, 11, 13, 'Physics lecture', 'Uni'), E(4, 17, 23, 'Shift at café', 'Work'),
+      E(5, 12, 16, 'Shift at café', 'Work'), E(5, 20, 23, 'Party', 'Personal'),
+      E(6, 11, 13, 'Family lunch', 'Personal'),
+    ];
+  }
+
+  // Sample subjects and tasks, relative to `today`, for trying the app out.
+  function sampleData(today) {
+    const subjects = [
+      { id: 'sample-calc', name: 'Calculus', colour: 0, sample: true },
+      { id: 'sample-ds', name: 'Data structures', colour: 1, sample: true },
+      { id: 'sample-phys', name: 'Physics', colour: 2, sample: true },
+      { id: 'sample-writing', name: 'Academic writing', colour: 3, sample: true },
+    ];
+    const T = (title, subject, due, date, start, minutes) => ({
+      title, notes: '', subject, due: due === null ? null : addDays(today, due),
+      date: date === null ? null : addDays(today, date), start, minutes, done: false, sample: true,
+    });
+    const tasks = [
+      T('Problem sheet 4', 'sample-calc', 3, 0, 10 * 60, 120),
+      T('Lab 3: hash tables', 'sample-ds', 1, 1, 9 * 60, 120),
+      T('Pendulum lab report', 'sample-phys', 6, 1, 14 * 60, 120),
+      T('Essay outline', 'sample-writing', 2, 2, 10 * 60 + 30, 60),
+      T('Read chapter 5', 'sample-phys', 3, 3, 9 * 60 + 30, 60),
+      T('Problem sheet 4 (part 2)', 'sample-calc', 3, null, null, 90),
+      T('Pendulum lab report (part 2)', 'sample-phys', 6, null, null, 180),
+      T('Revise lecture 7 notes', 'sample-calc', null, null, null, 60),
+    ];
+    return { subjects, tasks };
+  }
+
+  return { SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
+           validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,
+           sanitizeTask, splitTask, busyOn, freeOn, suggestSlots, sampleEvents, sampleData };
+});
