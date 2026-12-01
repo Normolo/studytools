@@ -335,7 +335,9 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 **Auto-plan** on the Week page suggests a day and time for every task still to slot in,
 over the next 4 weeks. It only suggests: the sessions show as dashed blocks (on the Week
-and Month views), clicking one leaves it out, and nothing is booked until you press
+and Month views). Click one to see the other free slots it fits in on the days shown
+(lighter dashed blocks, orange after its deadline) and click one of those to move it there;
+its × leaves it out. Nothing is booked until you press
 **Accept** (one Undo takes it all back). Once accepted they are normal tasks you can drag.
 
 It keeps to the limits in Settings → Planning:
@@ -465,6 +467,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.3 — 2026-12-01
+- Auto-plan preview: click a suggested session to see its other free slots and move it to
+  one; × leaves it out.
 
 ### v0.7.2 — 2026-12-01
 - Picking a task on the Week page shows every free slot it fits in on the days shown (up
