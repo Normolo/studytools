@@ -1,0 +1,16 @@
+[Unit]
+Description=Deploy studytools as its watcher asked (deploy.sh, or deploy.sh pr N)
+Documentation=file:/opt/studytools/README.md
+# No [Install] section: only studytools-deploy.path starts this.
+
+[Service]
+Type=oneshot
+# Root, because deploy.sh is `sudo ./deploy.sh`. Its own unit, so that the
+# app restarting partway through a deploy cannot take the deploy down with it.
+User=root
+# DEPLOY_REPO=<the checkout>, written by deploy.sh.
+EnvironmentFile=/etc/studytools/deploy.env
+ExecStart=/usr/local/lib/studytools/deploy-runner.sh
+TimeoutStartSec=15min
+StandardOutput=journal
+StandardError=journal

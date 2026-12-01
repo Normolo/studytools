@@ -1,0 +1,20 @@
+[Unit]
+Description=Deploys of studytools asked for by its watcher
+Documentation=file:/opt/studytools/README.md
+
+# The watcher (studytools-watch.timer) leaves a one-line request here when main
+# moves on GitHub; this starts the root runner that takes it. deploy.sh
+# installs this unit and never enables it: letting this host deploy itself as
+# root is decided once, by hand:
+#
+#     sudo systemctl enable --now studytools-deploy.path
+#
+# Until then a request just waits. To switch it off again:
+#     sudo systemctl disable --now studytools-deploy.path
+
+[Path]
+PathExists=/var/lib/studytools-watch/request
+Unit=studytools-deploy.service
+
+[Install]
+WantedBy=paths.target

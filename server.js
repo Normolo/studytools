@@ -1,0 +1,544 @@
+'use strict';
+
+// Studytools: a study planner that will sync with Google Tasks and Google
+// Calendar. This is the bare-bones shell: the page, the data store, the docs
+// page and /healthz. No npm dependencies: run it with `node server.js`.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+// ---------------------------------------------------------------------------
+// Logging: timestamped lines to the journal (journalctl -u studytools -f).
+// ---------------------------------------------------------------------------
+function log(level, msg, extra) {
+  const line = `${new Date().toISOString()} [${level}] ${msg}${extra ? ' :: ' + extra : ''}`;
+  (level === 'error' || level === 'warn' ? console.error : console.log)(line);
+}
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+const PORT = (() => {
+  const envPort = parseInt(process.env.PORT, 10);
+  if (!isNaN(envPort)) return envPort;
+  const argIdx = process.argv.indexOf('--port');
+  if (argIdx !== -1 && process.argv[argIdx + 1]) return parseInt(process.argv[argIdx + 1], 10);
+  return 8092;
+})();
+
+const HOST        = '127.0.0.1';
+// Deployed, the data lives in /var/lib/studytools (STUDYTOOLS_DATA_DIR in
+// studytools.service). Run by hand from a checkout, beside server.js.
+const DATA_DIR    = process.env.STUDYTOOLS_DATA_DIR || __dirname;
+const DATA_FILE   = path.join(DATA_DIR, 'data.json');
+const DATA_TMP    = DATA_FILE + '.tmp';
+const DATA_BAK    = DATA_FILE + '.bak';
+const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
+const KEEP_SNAPSHOTS = 30;
+const HTML_FILE   = path.join(__dirname, 'index.html');
+// What deploy.sh last installed here. Absent in a checkout run by hand.
+const DEPLOYED_FILE = path.join(__dirname, 'deployed.json');
+// The version is read per request, so a version bump alone needs no restart.
+function appVersion() {
+  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || null; }
+  catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------
+const THEMES = ['auto', 'light', 'dark'];
+const DEFAULT_SETTINGS = {
+  weekStartsOn: 1,          // 0 = Sunday, 1 = Monday
+};
+
+function freshData() {
+  return { settings: { ...DEFAULT_SETTINGS }, tasks: [], subjects: [] };
+}
+
+// Set when data.json exists but cannot be read or parsed. Saving the empty
+// default over it would destroy the real file, so saves are refused and
+// /healthz reports unhealthy until it is restored.
+let dataFault = null;
+
+function loadData() {
+  let raw;
+  try {
+    raw = fs.readFileSync(DATA_FILE, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') { dataFault = null; return freshData(); }
+    dataFault = `cannot read data.json: ${e.message}`;
+    log('error', dataFault);
+    return freshData();
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    dataFault = `data.json is not valid JSON: ${e.message}`;
+    log('error', dataFault, 'refusing saves: restore from data.json.bak or backups/');
+    return freshData();
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    dataFault = 'data.json does not contain a JSON object';
+    log('error', dataFault, 'refusing saves: restore from data.json.bak or backups/');
+    return freshData();
+  }
+  if (dataFault) log('info', 'data.json is readable again: saves re-enabled');
+  dataFault = null;
+  return {
+    settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+    tasks:    Array.isArray(parsed.tasks) ? parsed.tasks : [],
+    subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+  };
+}
+
+let lastSnapshotDay = null;
+let snapshotFault = null;
+
+// Once a day, before the first save, keep a copy of data.json. The newest
+// KEEP_SNAPSHOTS are kept.
+function dailySnapshot() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (lastSnapshotDay === today) return;
+  const snapFile = path.join(BACKUPS_DIR, `data-${today}.json`);
+  if (fs.existsSync(snapFile)) { lastSnapshotDay = today; return; }
+  try {
+    fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    fs.copyFileSync(DATA_FILE, snapFile);
+    lastSnapshotDay = today;
+    snapshotFault = null;
+    const snaps = fs.readdirSync(BACKUPS_DIR).filter(f => /^data-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+    for (const old of snaps.slice(0, Math.max(0, snaps.length - KEEP_SNAPSHOTS))) {
+      try { fs.unlinkSync(path.join(BACKUPS_DIR, old)); } catch {}
+    }
+  } catch (e) {
+    if (e.code !== 'ENOENT') {    // first run: no data.json to copy yet
+      log('warn', `daily snapshot failed: ${e.message}`);
+      snapshotFault = { at: new Date().toISOString(), error: e.message };
+    }
+  }
+}
+
+function backupInfo() {
+  const out = { status: 'ok', count: 0, latest: null, error: null };
+  try {
+    const snaps = fs.readdirSync(BACKUPS_DIR).filter(f => /^data-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+    out.count = snaps.length;
+    if (snaps.length) out.latest = snaps[snaps.length - 1].slice(5, 15);
+  } catch (e) {
+    if (e.code !== 'ENOENT') { out.status = 'failing'; out.error = `cannot list backups: ${e.message}`; }
+  }
+  if (snapshotFault) { out.status = 'failing'; out.error = snapshotFault.error; }
+  return out;
+}
+
+// Snapshot, keep the previous copy as .bak, write .tmp, rename over data.json.
+// rename(2) is atomic, so a crash mid-save never leaves a torn data.json.
+function saveData(data) {
+  if (dataFault) {
+    const err = new Error(`refusing to save: ${dataFault}`);
+    err.statusCode = 503;
+    throw err;
+  }
+  dailySnapshot();
+  try { fs.copyFileSync(DATA_FILE, DATA_BAK); } catch { /* first save */ }
+  fs.writeFileSync(DATA_TMP, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o640 });
+  fs.renameSync(DATA_TMP, DATA_FILE);
+  sseBroadcast('change', { ts: Date.now() });
+}
+
+function sanitizeSettings(input, prev) {
+  const out = { ...prev };
+  if (input && typeof input === 'object') {
+    if ([0, 1].includes(input.weekStartsOn)) out.weekStartsOn = input.weekStartsOn;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Live updates: every open tab holds GET /api/events and re-fetches on "change".
+// ---------------------------------------------------------------------------
+const sseClients = new Set();
+function sseBroadcast(event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data || {})}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(payload); } catch { sseClients.delete(res); }
+  }
+}
+setInterval(() => sseBroadcast('ping', {}), 25000).unref();
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+const MAX_JSON_BYTES = 1e6;
+
+function httpError(status, message) {
+  const e = new Error(message);
+  e.statusCode = status;
+  return e;
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > MAX_JSON_BYTES) { reject(httpError(413, 'Request body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(httpError(400, 'Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function send(res, status, body) {
+  const payload = typeof body === 'string' ? body : JSON.stringify(body);
+  const ct = typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json';
+  res.writeHead(status, { 'Content-Type': ct, 'Content-Length': Buffer.byteLength(payload) });
+  res.end(payload);
+}
+
+function deployedInfo() {
+  try {
+    const d = JSON.parse(fs.readFileSync(DEPLOYED_FILE, 'utf8'));
+    return { ref: d.ref || null, pr: Number.isInteger(d.pr) ? d.pr : null, commit: d.commit || null,
+             subject: d.subject || null, at: d.at || null };
+  } catch {
+    return null;
+  }
+}
+
+// Static files served as they are from beside server.js. Each one must also be
+// in APP_FILES in deploy.sh, or it is not installed.
+const STATIC_ASSETS = {
+  '/favicon.png':          ['image/png', 'max-age=86400'],
+  '/apple-touch-icon.png': ['image/png', 'max-age=86400'],
+  '/icon-512.png':         ['image/png', 'max-age=86400'],
+  '/manifest.webmanifest': ['application/manifest+json', 'max-age=86400'],
+  '/marked.min.js':        ['text/javascript; charset=utf-8', 'max-age=86400'],
+};
+
+// ---------------------------------------------------------------------------
+// The README as a themed docs page (marked is vendored: no CDN).
+// ---------------------------------------------------------------------------
+function readmePage() {
+  let md = '';
+  try { md = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8'); } catch { md = '# README not found'; }
+  const esc = md.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return `<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studytools docs</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<script>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<style>
+/* ==== design-system tokens v1.0.0 -- copied from Normolo/design-system, do not edit here ====
+   Change a token in the design-system repo, then run /design-language:design-sync
+   in this app (or: node design/sync.js --from <new tokens.css>). Tests fail if
+   this block differs from design/tokens.css. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: page, chrome (top bar, table heads, code), card, card that alerts */
+  --ds-bg:           #0f1117;
+  --ds-surface:      #1a1d27;
+  --ds-card:         #21253a;
+  --ds-card-alert:   #2b3050;
+  --ds-border:       #2e3350;
+
+  /* Text */
+  --ds-text:         #e2e6f0;
+  --ds-muted:        #7b82a0;
+  --ds-faint:        #5b6178;
+
+  /* Brand */
+  --ds-accent:       #5b8def;
+  --ds-accent-2:     #7c6af7;
+  --ds-accent-tint:  rgba(91, 141, 239, 0.14);
+
+  /* Status: one colour per meaning, and exactly one green */
+  --ds-good:         #5fd88f;
+  --ds-warn:         #e8893a;
+  --ds-bad:          #ff6666;
+  --ds-good-bg:      #12261c;
+  --ds-warn-bg:      rgba(232, 137, 58, 0.18);
+  --ds-bad-bg:       rgba(255, 102, 102, 0.18);
+  --ds-good-border:  #24462f;
+  --ds-warn-border:  rgba(232, 137, 58, 0.40);
+  --ds-bad-border:   rgba(255, 102, 102, 0.36);
+  --ds-offline-bg:   rgba(123, 130, 160, 0.14);
+
+  /* Categorical data colours (charts, tags), beyond accent/accent-2/good/warn */
+  --ds-yellow:       #f0b429;
+  --ds-cyan:         #06b6d4;
+
+  /* Pill text on a ~13% tint of the same hue (AA against the tint) */
+  --ds-pill-green:   #5fd88f;
+  --ds-pill-blue:    #749ef1;
+  --ds-pill-yellow:  #f0b429;
+  --ds-pill-cyan:    #06b6d4;
+  --ds-pill-purple:  #9d8ff9;
+  --ds-pill-gray:    #989db5;
+
+  /* Type */
+  --ds-font:      ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --ds-fs-2xs: 11px;
+  --ds-fs-xs:  12px;
+  --ds-fs-sm:  13px;
+  --ds-fs-base: 14px;
+  --ds-fs-md:  15px;
+  --ds-fs-lg:  16px;
+  --ds-fs-xl:  22px;
+
+  /* Shape, space, motion */
+  --ds-radius-xs:   4px;
+  --ds-radius-sm:   6px;
+  --ds-radius:      10px;
+  --ds-radius-pill: 999px;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-nav-height: 52px;
+  --ds-ease: 0.15s ease;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ds-bg:           #f4f6fb;
+  --ds-surface:      #ffffff;
+  --ds-card:         #eef0f8;
+  --ds-card-alert:   #dee1ef;
+  --ds-border:       #d0d5e8;
+  --ds-text:         #1a1d2e;
+  --ds-muted:        #5a6070;
+  --ds-faint:        #888d9a;
+  --ds-accent:       #396bcc;
+  --ds-accent-2:     #6254d4;
+  --ds-accent-tint:  rgba(57, 107, 204, 0.14);
+  --ds-good:         #147c53;
+  --ds-warn:         #b5491a;
+  --ds-bad:          #d02e24;
+  --ds-good-bg:      rgba(20, 124, 83, 0.16);
+  --ds-warn-bg:      rgba(181, 73, 26, 0.18);
+  --ds-bad-bg:       rgba(208, 46, 36, 0.18);
+  --ds-good-border:  rgba(20, 124, 83, 0.38);
+  --ds-warn-border:  rgba(181, 73, 26, 0.40);
+  --ds-bad-border:   rgba(208, 46, 36, 0.36);
+  --ds-offline-bg:   rgba(90, 96, 112, 0.14);
+  --ds-yellow:       #90660d;
+  --ds-cyan:         #04798d;
+  --ds-pill-green:   #13754e;
+  --ds-pill-blue:    #335fb6;
+  --ds-pill-yellow:  #865f0c;
+  --ds-pill-cyan:    #046c7e;
+  --ds-pill-purple:  #5c4fc7;
+  --ds-pill-gray:    #5a6070;
+}
+
+/* No data-theme on <html> means "follow the OS": same values as above. */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) {
+    color-scheme: light;
+    --ds-bg:           #f4f6fb;
+    --ds-surface:      #ffffff;
+    --ds-card:         #eef0f8;
+    --ds-card-alert:   #dee1ef;
+    --ds-border:       #d0d5e8;
+    --ds-text:         #1a1d2e;
+    --ds-muted:        #5a6070;
+    --ds-faint:        #888d9a;
+    --ds-accent:       #396bcc;
+    --ds-accent-2:     #6254d4;
+    --ds-accent-tint:  rgba(57, 107, 204, 0.14);
+    --ds-good:         #147c53;
+    --ds-warn:         #b5491a;
+    --ds-bad:          #d02e24;
+    --ds-good-bg:      rgba(20, 124, 83, 0.16);
+    --ds-warn-bg:      rgba(181, 73, 26, 0.18);
+    --ds-bad-bg:       rgba(208, 46, 36, 0.18);
+    --ds-good-border:  rgba(20, 124, 83, 0.38);
+    --ds-warn-border:  rgba(181, 73, 26, 0.40);
+    --ds-bad-border:   rgba(208, 46, 36, 0.36);
+    --ds-offline-bg:   rgba(90, 96, 112, 0.14);
+    --ds-yellow:       #90660d;
+    --ds-cyan:         #04798d;
+    --ds-pill-green:   #13754e;
+    --ds-pill-blue:    #335fb6;
+    --ds-pill-yellow:  #865f0c;
+    --ds-pill-cyan:    #046c7e;
+    --ds-pill-purple:  #5c4fc7;
+    --ds-pill-gray:    #5a6070;
+  }
+}
+/* ==== end design-system tokens ==== */
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--ds-bg); color: var(--ds-text); font: var(--ds-fs-md)/1.6 var(--ds-font); }
+  .topbar { max-width: 1180px; margin: 0 auto; padding: 12px 20px; }
+  .topbar a { color: var(--ds-accent); text-decoration: none; font-size: var(--ds-fs-base); }
+  .shell { display: flex; gap: 28px; max-width: 1180px; margin: 0 auto; padding: 8px 20px 80px; align-items: flex-start; }
+  .side { flex: 0 0 240px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding-top: 4px; }
+  .toc-title { font-size: var(--ds-fs-xs); font-weight: 600; color: var(--ds-muted); margin: 0 0 8px 8px; }
+  #toc ul { list-style: none; margin: 0; padding: 0; }
+  #toc li { margin: 1px 0; }
+  #toc a { display: block; color: var(--ds-muted); text-decoration: none; font-size: var(--ds-fs-sm);
+    padding: 3px 8px; border-left: 2px solid transparent; border-radius: 0 var(--ds-radius-xs) var(--ds-radius-xs) 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toc a:hover { color: var(--ds-text); background: var(--ds-card); }
+  #toc a.active { color: var(--ds-accent); border-left-color: var(--ds-accent); background: var(--ds-surface); }
+  #toc li.toc-h3 a { padding-left: 20px; font-size: var(--ds-fs-xs); }
+  .content { flex: 1; min-width: 0; max-width: 840px; }
+  h1, h2, h3 { line-height: 1.25; scroll-margin-top: 16px; }
+  h1 { border-bottom: 1px solid var(--ds-border); padding-bottom: .3em; }
+  h2 { border-bottom: 1px solid var(--ds-border); padding-bottom: .2em; margin-top: 2em; }
+  a { color: var(--ds-accent); }
+  a:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
+  code, pre { font-family: var(--ds-font-mono); }
+  code { background: var(--ds-surface); padding: .15em .4em; border-radius: var(--ds-radius-xs); font-size: 90%; }
+  pre { background: var(--ds-surface); padding: 14px 16px; border-radius: var(--ds-radius); overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; overflow-x: auto; display: block; }
+  th, td { border: 1px solid var(--ds-border); padding: 6px 10px; text-align: left; font-variant-numeric: tabular-nums; }
+  th { background: var(--ds-surface); }
+  blockquote { border-left: 3px solid var(--ds-border); margin: 0; padding-left: 14px; color: var(--ds-muted); }
+  #raw { white-space: pre-wrap; word-wrap: break-word; }
+  @media (max-width: 900px) {
+    .shell { flex-direction: column; }
+    .side { position: static; flex: none; width: 100%; max-height: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style></head>
+<body>
+<div class="topbar"><a href="/">&larr; Back to app</a></div>
+<div class="shell">
+  <aside class="side" id="side" hidden><div class="toc-title">Contents</div><nav id="toc"></nav></aside>
+  <main class="content"><div id="doc"><pre id="raw">${esc}</pre></div></main>
+</div>
+<script src="/marked.min.js"></script>
+<script>
+(function () {
+  var doc = document.getElementById('doc');
+  try { if (window.marked) doc.innerHTML = marked.parse(document.getElementById('raw').textContent); } catch (e) {}
+  var heads = doc.querySelectorAll('h2, h3');
+  if (!heads.length) return;
+  var toc = document.getElementById('toc'), ul = document.createElement('ul'), used = {}, links = {};
+  heads.forEach(function (h) {
+    var slug = h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'sec';
+    if (used[slug] != null) { used[slug]++; slug = slug + '-' + used[slug]; } else { used[slug] = 0; }
+    h.id = slug;
+    var li = document.createElement('li'); li.className = 'toc-' + h.tagName.toLowerCase();
+    var a = document.createElement('a'); a.href = '#' + slug; a.textContent = h.textContent; a.title = h.textContent;
+    li.appendChild(a); ul.appendChild(li); links[slug] = a;
+  });
+  toc.appendChild(ul);
+  document.getElementById('side').hidden = false;
+  if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var cur = toc.querySelector('a.active'); if (cur) cur.classList.remove('active');
+        var l = links[en.target.id]; if (l) { l.classList.add('active'); l.scrollIntoView({ block: 'nearest' }); }
+      });
+    }, { rootMargin: '0px 0px -75% 0px', threshold: 0 });
+    heads.forEach(function (h) { obs.observe(h); });
+  }
+})();
+</script>
+</body></html>`;
+}
+
+// ---------------------------------------------------------------------------
+// HTTP server
+// ---------------------------------------------------------------------------
+async function handle(req, res) {
+  const url    = new URL(req.url, `http://${req.headers.host || HOST}`);
+  const method = req.method.toUpperCase();
+  const p      = url.pathname;
+  if (p.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+
+  if (method === 'GET' && p === '/api/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive' });
+    res.write('retry: 3000\n\n');
+    sseClients.add(res);
+    req.on('close', () => sseClients.delete(res));
+    return;
+  }
+
+  if (method === 'GET' && (p === '/' || p === '/index.html')) {
+    const html = fs.readFileSync(HTML_FILE);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
+    return res.end(html);
+  }
+
+  if (method === 'GET' && Object.prototype.hasOwnProperty.call(STATIC_ASSETS, p)) {
+    const [ct, cache] = STATIC_ASSETS[p];
+    let buf;
+    try { buf = fs.readFileSync(path.join(__dirname, p.slice(1))); }
+    catch { return send(res, 404, { error: 'Not found' }); }
+    res.writeHead(200, { 'Content-Type': ct, 'Content-Length': buf.length, 'Cache-Control': cache });
+    return res.end(buf);
+  }
+
+  if (method === 'GET' && (p === '/readme' || p === '/README.md')) {
+    const page = readmePage();
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) });
+    return res.end(page);
+  }
+
+  if (method === 'GET' && p === '/healthz') {
+    const d = loadData();
+    const base = { ts: new Date().toISOString(), version: appVersion(), deployed: deployedInfo() };
+    if (dataFault) return send(res, 500, { ok: false, error: dataFault, ...base });
+    return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo() });
+  }
+
+  if (method === 'GET' && p === '/api/data') {
+    const d = loadData();
+    return send(res, 200, { ...d, version: appVersion(), deployed: deployedInfo(), themes: THEMES });
+  }
+
+  if (method === 'PUT' && p === '/api/settings') {
+    const body = await readBody(req);
+    const d = loadData();
+    d.settings = sanitizeSettings(body, d.settings);
+    saveData(d);
+    return send(res, 200, d.settings);
+  }
+
+  if (p.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
+  return send(res, 404, { error: 'Not found' });
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch(err => {
+    if (res.headersSent) { res.end(); return; }
+    const status = err && err.statusCode;
+    if (status && status >= 400 && status < 600 && status !== 500) {
+      if (status < 500) res.setHeader('Connection', 'close');
+      return send(res, status, { error: err.message });
+    }
+    log('error', `${req.method} ${req.url} failed`, err && err.stack ? err.stack : String(err));
+    send(res, 500, { error: 'Internal server error' });
+  });
+});
+
+if (require.main === module) {
+  loadData();   // log a broken data.json at startup, not at the first request
+  server.listen(PORT, HOST, () => {
+    log('info', `Studytools v${appVersion()} at http://${HOST}:${PORT} (data in ${DATA_DIR})`);
+  });
+  process.on('unhandledRejection', r => log('error', 'unhandled promise rejection', r && r.stack ? r.stack : String(r)));
+}
+
+module.exports = { server, loadData, saveData, sanitizeSettings, DATA_DIR };

@@ -1,0 +1,17 @@
+[Unit]
+Description=Check GitHub for a new studytools commit, once a minute
+Documentation=file:/opt/studytools/README.md
+
+# deploy.sh installs this unit and never enables it. Together with
+# studytools-deploy.path it is what makes this host update itself:
+#
+#     sudo systemctl enable --now studytools-watch.timer
+#
+# To stop it looking: sudo systemctl disable --now studytools-watch.timer
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

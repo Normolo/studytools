@@ -1,0 +1,4 @@
+# Every text file is checked out with LF, whatever core.autocrlf says: the
+# shell scripts and unit files are copied to the host as they are.
+* text=auto eol=lf
+*.png binary

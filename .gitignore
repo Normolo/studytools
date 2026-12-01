@@ -1,0 +1,25 @@
+# Secrets and per-host config. The live copy is /etc/studytools/studytools.env
+# (0600 root); only deploy/studytools.env.example is ever committed.
+*.env
+!*.env.example
+*.key
+*.pem
+
+# Data. Deployed, it lives in /var/lib/studytools; these are what a server run
+# by hand from a checkout leaves beside server.js.
+data.json
+data.json.*
+backups/
+.audit-backup/
+
+# What deploy.sh writes beside the installed server.js; never in a checkout,
+# unless a hand-run server is given one to show.
+deployed.json
+
+# Dependencies, build output, logs (none today; kept out if they ever appear)
+node_modules/
+dist/
+*.log
+
+# Per-machine Claude Code settings
+.claude/settings.local.json

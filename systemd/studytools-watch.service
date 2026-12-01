@@ -1,0 +1,30 @@
+[Unit]
+Description=Ask for a studytools deploy when main has moved on GitHub
+Documentation=file:/opt/studytools/README.md
+After=network-online.target
+Wants=network-online.target
+# No [Install] section: only studytools-watch.timer starts this.
+
+[Service]
+Type=oneshot
+# The checkout's owner, filled in by deploy.sh: the user who holds the
+# read-only deploy key. Not root, and it cannot deploy anything. All it can
+# do is leave a request for studytools-deploy.path.
+User=__CHECKOUT_OWNER__
+# DEPLOY_REPO=<the checkout>, written by deploy.sh.
+EnvironmentFile=/etc/studytools/deploy.env
+ExecStart=/usr/local/lib/studytools/deploy-watch.sh
+# Worst case: three tries of 20 s each with 15 s and 30 s between them.
+TimeoutStartSec=3min
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/studytools-watch
+PrivateTmp=true
+
+# Once a minute, mostly with nothing to say: keep notices and worse, and drop
+# systemd's own "Starting / Finished" lines for this unit.
+LogLevelMax=notice
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/favicon.png">
+<!-- Home-screen app (iOS "Add to Home Screen", Android install): opens full-screen -->
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studytools">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<title>Studytools</title>
+<script>
+  // Apply the saved theme before the first paint, so a light page never flashes dark.
+  try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* The shared design language (Normolo/design-system, the same one cashflow and
+   the homelab board use). The token block is copied from design/tokens.css by
+   design/sync.js -- never edit it here; `node --test` fails if it drifts.
+   The rules are in design/DESIGN.md. */
+/* ==== design-system tokens v1.0.0 -- copied from Normolo/design-system, do not edit here ====
+   Change a token in the design-system repo, then run /design-language:design-sync
+   in this app (or: node design/sync.js --from <new tokens.css>). Tests fail if
+   this block differs from design/tokens.css. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: page, chrome (top bar, table heads, code), card, card that alerts */
+  --ds-bg:           #0f1117;
+  --ds-surface:      #1a1d27;
+  --ds-card:         #21253a;
+  --ds-card-alert:   #2b3050;
+  --ds-border:       #2e3350;
+
+  /* Text */
+  --ds-text:         #e2e6f0;
+  --ds-muted:        #7b82a0;
+  --ds-faint:        #5b6178;
+
+  /* Brand */
+  --ds-accent:       #5b8def;
+  --ds-accent-2:     #7c6af7;
+  --ds-accent-tint:  rgba(91, 141, 239, 0.14);
+
+  /* Status: one colour per meaning, and exactly one green */
+  --ds-good:         #5fd88f;
+  --ds-warn:         #e8893a;
+  --ds-bad:          #ff6666;
+  --ds-good-bg:      #12261c;
+  --ds-warn-bg:      rgba(232, 137, 58, 0.18);
+  --ds-bad-bg:       rgba(255, 102, 102, 0.18);
+  --ds-good-border:  #24462f;
+  --ds-warn-border:  rgba(232, 137, 58, 0.40);
+  --ds-bad-border:   rgba(255, 102, 102, 0.36);
+  --ds-offline-bg:   rgba(123, 130, 160, 0.14);
+
+  /* Categorical data colours (charts, tags), beyond accent/accent-2/good/warn */
+  --ds-yellow:       #f0b429;
+  --ds-cyan:         #06b6d4;
+
+  /* Pill text on a ~13% tint of the same hue (AA against the tint) */
+  --ds-pill-green:   #5fd88f;
+  --ds-pill-blue:    #749ef1;
+  --ds-pill-yellow:  #f0b429;
+  --ds-pill-cyan:    #06b6d4;
+  --ds-pill-purple:  #9d8ff9;
+  --ds-pill-gray:    #989db5;
+
+  /* Type */
+  --ds-font:      ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --ds-fs-2xs: 11px;
+  --ds-fs-xs:  12px;
+  --ds-fs-sm:  13px;
+  --ds-fs-base: 14px;
+  --ds-fs-md:  15px;
+  --ds-fs-lg:  16px;
+  --ds-fs-xl:  22px;
+
+  /* Shape, space, motion */
+  --ds-radius-xs:   4px;
+  --ds-radius-sm:   6px;
+  --ds-radius:      10px;
+  --ds-radius-pill: 999px;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-8: 32px;
+  --ds-nav-height: 52px;
+  --ds-ease: 0.15s ease;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --ds-bg:           #f4f6fb;
+  --ds-surface:      #ffffff;
+  --ds-card:         #eef0f8;
+  --ds-card-alert:   #dee1ef;
+  --ds-border:       #d0d5e8;
+  --ds-text:         #1a1d2e;
+  --ds-muted:        #5a6070;
+  --ds-faint:        #888d9a;
+  --ds-accent:       #396bcc;
+  --ds-accent-2:     #6254d4;
+  --ds-accent-tint:  rgba(57, 107, 204, 0.14);
+  --ds-good:         #147c53;
+  --ds-warn:         #b5491a;
+  --ds-bad:          #d02e24;
+  --ds-good-bg:      rgba(20, 124, 83, 0.16);
+  --ds-warn-bg:      rgba(181, 73, 26, 0.18);
+  --ds-bad-bg:       rgba(208, 46, 36, 0.18);
+  --ds-good-border:  rgba(20, 124, 83, 0.38);
+  --ds-warn-border:  rgba(181, 73, 26, 0.40);
+  --ds-bad-border:   rgba(208, 46, 36, 0.36);
+  --ds-offline-bg:   rgba(90, 96, 112, 0.14);
+  --ds-yellow:       #90660d;
+  --ds-cyan:         #04798d;
+  --ds-pill-green:   #13754e;
+  --ds-pill-blue:    #335fb6;
+  --ds-pill-yellow:  #865f0c;
+  --ds-pill-cyan:    #046c7e;
+  --ds-pill-purple:  #5c4fc7;
+  --ds-pill-gray:    #5a6070;
+}
+
+/* No data-theme on <html> means "follow the OS": same values as above. */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) {
+    color-scheme: light;
+    --ds-bg:           #f4f6fb;
+    --ds-surface:      #ffffff;
+    --ds-card:         #eef0f8;
+    --ds-card-alert:   #dee1ef;
+    --ds-border:       #d0d5e8;
+    --ds-text:         #1a1d2e;
+    --ds-muted:        #5a6070;
+    --ds-faint:        #888d9a;
+    --ds-accent:       #396bcc;
+    --ds-accent-2:     #6254d4;
+    --ds-accent-tint:  rgba(57, 107, 204, 0.14);
+    --ds-good:         #147c53;
+    --ds-warn:         #b5491a;
+    --ds-bad:          #d02e24;
+    --ds-good-bg:      rgba(20, 124, 83, 0.16);
+    --ds-warn-bg:      rgba(181, 73, 26, 0.18);
+    --ds-bad-bg:       rgba(208, 46, 36, 0.18);
+    --ds-good-border:  rgba(20, 124, 83, 0.38);
+    --ds-warn-border:  rgba(181, 73, 26, 0.40);
+    --ds-bad-border:   rgba(208, 46, 36, 0.36);
+    --ds-offline-bg:   rgba(90, 96, 112, 0.14);
+    --ds-yellow:       #90660d;
+    --ds-cyan:         #04798d;
+    --ds-pill-green:   #13754e;
+    --ds-pill-blue:    #335fb6;
+    --ds-pill-yellow:  #865f0c;
+    --ds-pill-cyan:    #046c7e;
+    --ds-pill-purple:  #5c4fc7;
+    --ds-pill-gray:    #5a6070;
+  }
+}
+/* ==== end design-system tokens ==== */
+
+  /* This app's names for the tokens (the same aliases cashflow uses). */
+  :root {
+    --bg:      var(--ds-bg);
+    --surface: var(--ds-surface);
+    --card:    var(--ds-card);
+    --border:  var(--ds-border);
+    --accent:  var(--ds-accent);
+    --accent2: var(--ds-accent-2);
+    --green:   var(--ds-good);
+    --red:     var(--ds-bad);
+    --yellow:  var(--ds-yellow);
+    --cyan:    var(--ds-cyan);
+    --warn:    var(--ds-warn);
+    --text:    var(--ds-text);
+    --muted:   var(--ds-muted);
+    --radius:  var(--ds-radius);
+    --font:    var(--ds-font);
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--ds-fs-base);
+    font-variant-numeric: tabular-nums; min-height: 100vh; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ── Top bar ── */
+  nav.topbar { background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center;
+    gap: 4px; padding: 0 20px; height: var(--ds-nav-height); position: sticky; top: 0; z-index: 10; }
+  nav .brand { font-weight: 700; font-size: 16px; color: var(--accent); margin-right: 20px; letter-spacing: -0.3px; white-space: nowrap; }
+  nav .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  nav .tabs::-webkit-scrollbar { display: none; }
+  nav button { background: none; border: none; color: var(--muted); cursor: pointer; padding: 6px 14px;
+    border-radius: var(--radius); font-size: 14px; font-family: inherit; white-space: nowrap;
+    transition: background .15s var(--ds-ease), color .15s var(--ds-ease); }
+  nav button.active, nav button:hover { background: var(--card); color: var(--text); }
+  nav .spacer { flex: 1; }
+  nav .doc-link { color: var(--muted); text-decoration: none; font-size: 13px; padding: 6px 12px; border-radius: var(--radius);
+    margin-right: 4px; transition: background .15s var(--ds-ease), color .15s var(--ds-ease); }
+  nav .doc-link:hover { background: var(--card); color: var(--text); }
+  nav .version { font-size: 11px; color: var(--muted); margin-right: 8px; white-space: nowrap; }
+  #theme-toggle { font-size: 16px; padding: 6px 10px; }
+
+  /* ── Panels ── */
+  .panel { display: none; padding: 28px 24px; max-width: 1200px; margin: 0 auto; }
+  .panel.active { display: block; }
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+  .toolbar h2 { font-size: 16px; font-weight: 600; }
+  .toolbar .sub { color: var(--muted); font-size: 13px; }
+
+  /* ── Summary cards ── */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .card { background: var(--card); border-radius: var(--radius); padding: 18px 20px; }
+  .card .label { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
+  .card .value { font-size: 22px; font-weight: 700; }
+
+  /* ── Empty states (what each page will hold) ── */
+  .empty { background: var(--card); border-radius: var(--radius); padding: 32px 24px; color: var(--muted); max-width: 720px; }
+  .empty h3 { color: var(--text); font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .empty p { font-size: 14px; line-height: 1.55; }
+  .empty ul { margin: 10px 0 0 18px; font-size: 13px; line-height: 1.7; }
+
+  /* ── Week planner skeleton ── */
+  .week { display: grid; grid-template-columns: repeat(7, minmax(110px, 1fr)); gap: 10px; overflow-x: auto; }
+  .day { background: var(--card); border-radius: var(--radius); padding: 12px; min-height: 160px; }
+  .day .dname { font-size: 12px; color: var(--muted); }
+  .day .ddate { font-size: 16px; font-weight: 600; margin-top: 2px; }
+  .day.today { background: var(--ds-card-alert); }
+  .day.today .ddate { color: var(--accent); }
+
+  /* ── Settings ── */
+  .settings { display: grid; gap: 16px; max-width: 720px; }
+  .section { background: var(--card); border-radius: var(--radius); padding: 18px 20px; }
+  .section h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .section p.hint { color: var(--muted); font-size: 13px; margin-bottom: 12px; line-height: 1.5; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0; }
+  .row label { min-width: 160px; color: var(--muted); font-size: 13px; }
+  select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 7px 10px; font-size: 14px; font-family: inherit; }
+  button.primary { background: var(--accent); color: #fff; border: none; border-radius: var(--radius);
+    padding: 8px 18px; cursor: pointer; font-size: 14px; font-weight: 500; font-family: inherit; }
+  button.primary:disabled { opacity: .5; cursor: not-allowed; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: var(--ds-radius-pill); }
+  .pill.off  { background: var(--ds-offline-bg); color: var(--muted); }
+  .pill.good { background: var(--ds-good-bg); color: var(--ds-good); border: 1px solid var(--ds-good-border); }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
+  dl.facts dt { color: var(--muted); }
+  dl.facts dd { font-family: var(--ds-font-mono); word-break: break-all; }
+
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 16px; font-size: 13px; display: none; }
+  .toast.bad { border-color: var(--ds-bad-border); color: var(--ds-bad); }
+
+  @media (max-width: 720px) {
+    nav.topbar { padding: 0 12px; }
+    nav .brand { margin-right: 8px; }
+    nav .doc-link, nav .version { display: none; }
+    .panel { padding: 20px 16px; }
+    .week { grid-template-columns: 1fr; }
+    .day { min-height: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <span class="brand">&#9654; Studytools</span>
+  <div class="tabs" role="tablist">
+    <button id="nav-today" class="active" onclick="showPanel('today')">Today</button>
+    <button id="nav-tasks" onclick="showPanel('tasks')">Tasks</button>
+    <button id="nav-planner" onclick="showPanel('planner')">Planner</button>
+    <button id="nav-subjects" onclick="showPanel('subjects')">Subjects</button>
+    <button id="nav-settings" onclick="showPanel('settings')">Settings</button>
+  </div>
+  <span class="spacer"></span>
+  <a href="/readme" target="_blank" rel="noopener" class="doc-link" title="Documentation (README)">Docs ↗</a>
+  <span class="version" id="version" title="App version">v0.1.0</span>
+  <button id="theme-toggle" onclick="cycleTheme()" title="Toggle theme">🌗</button>
+</nav>
+
+<!-- ═══════════════ TODAY ═══════════════ -->
+<div id="panel-today" class="panel active">
+  <div class="toolbar"><h2 id="today-title">Today</h2></div>
+  <div class="cards">
+    <div class="card"><div class="label">Due today</div><div class="value" id="sum-due">0</div></div>
+    <div class="card"><div class="label">Overdue</div><div class="value" id="sum-overdue">0</div></div>
+    <div class="card"><div class="label">Planned study time</div><div class="value" id="sum-planned">0 h</div></div>
+    <div class="card"><div class="label">Open tasks</div><div class="value" id="sum-open">0</div></div>
+  </div>
+  <div class="empty">
+    <h3>Nothing planned yet</h3>
+    <p>This page will show today's tasks and study sessions once tasks and the Google sync are in.</p>
+  </div>
+</div>
+
+<!-- ═══════════════ TASKS ═══════════════ -->
+<div id="panel-tasks" class="panel">
+  <div class="toolbar"><h2>Tasks</h2></div>
+  <div class="empty">
+    <h3>No tasks yet</h3>
+    <p>Tasks will live here, as a list and as a board, and sync two ways with Google Tasks.</p>
+    <ul>
+      <li>Synced with Google: title, notes, due date and done</li>
+      <li>Kept in this app only: subject, priority and study-time estimate</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ═══════════════ PLANNER ═══════════════ -->
+<div id="panel-planner" class="panel">
+  <div class="toolbar"><h2>Planner</h2><span class="sub" id="week-label"></span></div>
+  <div class="week" id="week"></div>
+  <p class="toolbar sub" style="margin-top:16px">Study sessions will be placed here and written to a "Study" calendar in Google Calendar.</p>
+</div>
+
+<!-- ═══════════════ SUBJECTS ═══════════════ -->
+<div id="panel-subjects" class="panel">
+  <div class="toolbar"><h2>Subjects</h2></div>
+  <div class="empty">
+    <h3>No subjects yet</h3>
+    <p>Each subject will get a colour and its own list in Google Tasks.</p>
+  </div>
+</div>
+
+<!-- ═══════════════ SETTINGS ═══════════════ -->
+<div id="panel-settings" class="panel">
+  <div class="toolbar"><h2>Settings</h2></div>
+  <div class="settings">
+    <div class="section">
+      <h3>Appearance</h3>
+      <div class="row">
+        <label for="s-theme">Theme</label>
+        <select id="s-theme" onchange="setTheme(this.value)">
+          <option value="auto">Follow the system</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="s-week-start">Week starts on</label>
+        <select id="s-week-start" onchange="saveSettings({ weekStartsOn: Number(this.value) })">
+          <option value="1">Monday</option>
+          <option value="0">Sunday</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Google account</h3>
+      <p class="hint">Sign in with Google to sync tasks with Google Tasks and study sessions with Google Calendar.</p>
+      <div class="row">
+        <span class="pill off" id="google-status">Not connected</span>
+        <button class="primary" disabled title="Comes with the Google sync">Connect Google</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>This install</h3>
+      <dl class="facts" id="install-facts"></dl>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+let state = { settings: { weekStartsOn: 1 }, tasks: [], subjects: [] };
+
+// ═══════════════════════════════════════════════════════════
+//  Navigation: the page is in the URL hash, so a reload stays put
+// ═══════════════════════════════════════════════════════════
+const PANELS = ['today', 'tasks', 'planner', 'subjects', 'settings'];
+function showPanel(name) {
+  if (!PANELS.includes(name)) name = 'today';
+  for (const p of PANELS) {
+    document.getElementById('panel-' + p).classList.toggle('active', p === name);
+    document.getElementById('nav-' + p).classList.toggle('active', p === name);
+  }
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
+
+// ═══════════════════════════════════════════════════════════
+//  Theme: auto (follow the OS), light, dark
+// ═══════════════════════════════════════════════════════════
+const THEMES = ['auto', 'light', 'dark'];
+const ICONS  = { auto: '🌗', light: '☀️', dark: '🌙' };
+function getTheme() { try { return localStorage.getItem('theme') || 'auto'; } catch { return 'auto'; } }
+function applyTheme(theme) {
+  if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  const btn = document.getElementById('theme-toggle');
+  btn.textContent = ICONS[theme];
+  btn.title = `Theme: ${theme}. Click to change`;
+  document.getElementById('s-theme').value = theme;
+}
+function setTheme(theme) {
+  try { localStorage.setItem('theme', theme); } catch {}
+  applyTheme(theme);
+}
+function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % THEMES.length]); }
+
+// ═══════════════════════════════════════════════════════════
+//  Data
+// ═══════════════════════════════════════════════════════════
+function toast(msg, bad) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.style.display = 'block';
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/data');
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    state = await r.json();
+    render();
+  } catch (e) {
+    toast('Could not load data: ' + e.message, true);
+  }
+}
+
+async function saveSettings(patch) {
+  try {
+    const r = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                                             body: JSON.stringify({ ...state.settings, ...patch }) });
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    state.settings = await r.json();
+    render();
+    toast('Saved');
+  } catch (e) {
+    toast('Not saved: ' + e.message, true);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  Render
+// ═══════════════════════════════════════════════════════════
+const fmtDay  = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
+const fmtDate = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const fmtLong = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+
+function renderWeek() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  const ws = state.settings.weekStartsOn === 0 ? 0 : 1;
+  start.setDate(today.getDate() - ((today.getDay() - ws + 7) % 7));
+  const week = document.getElementById('week');
+  week.innerHTML = '';
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const el = document.createElement('div');
+    el.className = 'day' + (d.getTime() === today.getTime() ? ' today' : '');
+    el.innerHTML = `<div class="dname"></div><div class="ddate"></div>`;
+    el.querySelector('.dname').textContent = fmtDay.format(d);
+    el.querySelector('.ddate').textContent = fmtDate.format(d);
+    week.appendChild(el);
+  }
+  const end = new Date(start); end.setDate(start.getDate() + 6);
+  document.getElementById('week-label').textContent = `${fmtDate.format(start)} to ${fmtDate.format(end)}`;
+}
+
+function renderInstall() {
+  const d = state.deployed;
+  const facts = [
+    ['Version', 'v' + (state.version || '?')],
+    ['Deployed', d ? (d.ref === 'pr' ? 'PR #' + d.pr : d.ref) + ' at ' + String(d.commit || '').slice(0, 7) : 'not deployed (run by hand)'],
+    ['Since', d && d.at ? new Date(d.at).toLocaleString() : '-'],
+    ['Health check', location.origin + '/healthz'],
+  ];
+  const dl = document.getElementById('install-facts');
+  dl.innerHTML = '';
+  for (const [k, v] of facts) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    dl.append(dt, dd);
+  }
+}
+
+function render() {
+  document.getElementById('version').textContent = 'v' + (state.version || '?');
+  document.getElementById('today-title').textContent = fmtLong.format(new Date());
+  document.getElementById('s-week-start').value = String(state.settings.weekStartsOn ?? 1);
+  document.getElementById('sum-open').textContent = (state.tasks || []).filter(t => !t.done).length;
+  renderWeek();
+  renderInstall();
+}
+
+// Other tabs and devices: re-fetch when the server says something changed.
+function listen() {
+  if (!('EventSource' in window)) return;
+  const es = new EventSource('/api/events');
+  es.addEventListener('change', load);
+}
+
+applyTheme(getTheme());
+window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (getTheme() === 'auto') applyTheme('auto'); });
+showPanel(location.hash.slice(1));
+render();
+load();
+listen();
+</script>
+</body>
+</html>

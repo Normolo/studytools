@@ -1,0 +1,6 @@
+{
+  "targets": {
+    "index.html": { "maxRawColours": 3 },
+    "server.js": { "maxRawColours": 0 }
+  }
+}

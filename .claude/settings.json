@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "normolo": {
+      "source": { "source": "github", "repo": "Normolo/design-system" }
+    }
+  },
+  "enabledPlugins": {
+    "design-language@normolo": true
+  }
+}

@@ -1,0 +1,34 @@
+[Unit]
+Description=Studytools web app
+Documentation=file:/opt/studytools/README.md
+After=network.target
+
+# Installed and kept current by deploy.sh, which also restarts the service
+# when this file changes. Do not edit the copy in /etc/systemd/system: the
+# next deploy would put this one back.
+
+[Service]
+# Its own unprivileged user. The code in /opt/studytools is root's and
+# read-only to it; the only place it can write is its data directory.
+User=studytools
+Group=studytools
+WorkingDirectory=/opt/studytools
+ExecStart=/usr/bin/node /opt/studytools/server.js
+Environment=STUDYTOOLS_DATA_DIR=/var/lib/studytools
+# Secrets and per-host settings (PORT, later the Google OAuth client). 0600 root: systemd reads it
+# before dropping to the service user. See deploy/studytools.env.example.
+EnvironmentFile=/etc/studytools/studytools.env
+Restart=on-failure
+RestartSec=5
+# Logs go to the journal: journalctl -u studytools -f
+StandardOutput=journal
+StandardError=journal
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/studytools
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
