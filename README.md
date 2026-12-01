@@ -413,6 +413,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.5.3 — 2026-12-01
+- Overlapping events and tasks overlap on the Week view like Google Calendar and Notion
+  Calendar: one that starts later is drawn over the earlier ones, a little indented, at
+  nearly full width; only ones that start at the same time sit side by side.
+
 ### v0.5.2 — 2026-12-01
 - Calendar events take their Google Calendar colour (the event's own, else its calendar's)
   on the Week and Month views and beside each calendar in Settings. Sample events stay grey.

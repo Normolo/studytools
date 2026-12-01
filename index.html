@@ -303,9 +303,12 @@
   .item .w { font-size: 11px; color: var(--muted); white-space: nowrap; }
   /* Calendar events: --ec is the colour Google Calendar gives the event or its calendar (data, set
      per event); without one (the samples) they stay grey. Lighter than tasks, so tasks still stand out. */
-  .ev { background: color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)); color: var(--muted);
+  .ev { background: linear-gradient(color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)),
+      color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg))) var(--card); color: var(--muted);
     border-left: 3px solid var(--ec, var(--ds-faint)); }
   .ev .t { font-weight: 500; color: var(--text); }
+  /* Drawn over an earlier item: a thin edge in the card colour keeps the two apart. */
+  .item.over { box-shadow: 0 0 0 1px var(--card), 0 2px 6px color-mix(in srgb, var(--ds-bg) 45%, transparent); }
   .ev.free { background: transparent; border: 1px dashed var(--ds-border); border-left: 3px solid var(--ec, var(--ds-faint)); }
   .ad-chip { font-size: 11px; color: var(--text); background: color-mix(in srgb, var(--ec, var(--ds-faint)) 22%, var(--ds-offline-bg));
     border-left: 3px solid var(--ec, var(--ds-faint)); border-radius: var(--ds-radius-xs); padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -968,35 +971,36 @@ function scrollToWork() {
   requestAnimationFrame(() => { sc.scrollTop = minToPx(target); });
 }
 
-// Side-by-side columns for overlapping items, like a calendar app does.
+// Overlapping items, laid out like Google Calendar and Notion Calendar: items
+// that start at the same time (within 5 minutes) share the width side by side;
+// an item that starts later, while others are still going, is drawn over them,
+// indented a little per level, so the earlier ones still show at the left.
+const SAME_START = 5, INDENT = 16;
 function layOut(items) {
   items.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
-  let cluster = [], clusterEnd = -1;
-  const flush = () => {
-    const lanes = [];
-    for (const it of cluster) {
-      let l = lanes.findIndex(end => end <= it.start);
-      if (l === -1) { l = lanes.length; lanes.push(0); }
-      lanes[l] = it.end; it.lane = l;
-    }
-    for (const it of cluster) it.lanes = lanes.length;
-    cluster = [];
-  };
+  const groups = [];
   for (const it of items) {
-    if (it.start >= clusterEnd && cluster.length) flush();
-    cluster.push(it); clusterEnd = Math.max(clusterEnd, it.end);
+    const g = groups[groups.length - 1];
+    if (g && it.start - g.start < SAME_START && it.start < g.end) { g.items.push(it); g.end = Math.max(g.end, it.end); continue; }
+    // Indent one past the deepest group still going when this one starts.
+    const active = groups.filter(x => x.end > it.start);
+    const depth = active.length ? Math.max(...active.map(x => x.depth)) + 1 : 0;
+    groups.push({ start: it.start, end: it.end, depth, items: [it] });
   }
-  if (cluster.length) flush();
+  for (const g of groups) g.items.forEach((it, k) => { it.depth = g.depth; it.k = k; it.n = g.items.length; });
   return items;
 }
 function place(node, it) {
   node.style.top = minToPx(it.start) + 'px';
   node.style.height = Math.max(minToPx(it.end - it.start) - 2, 16) + 'px';
-  if (it.lanes > 1) {
-    node.style.left = `calc(${it.lane / it.lanes * 100}% + 2px)`;
+  const ind = (it.depth || 0) * INDENT;
+  if (ind || it.n > 1) {
+    const room = `(100% - ${6 + ind}px)`;
+    node.style.left = `calc(3px + ${ind}px + ${room} * ${it.k / it.n})`;
     node.style.right = 'auto';
-    node.style.width = `calc(${100 / it.lanes}% - 4px)`;
+    node.style.width = `calc(${room} / ${it.n} - ${it.n > 1 ? 2 : 0}px)`;
   }
+  if (it.depth) { node.style.zIndex = String(1 + it.depth); node.classList.add('over'); }
 }
 
 function taskNode(t) {
