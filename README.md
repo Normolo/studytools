@@ -133,8 +133,8 @@ and change the tunnel and `tailscale serve` to match.
 
 ### 3. Put it on the tailnet (the backup address)
 
-cashflow already uses bc9's tailnet HTTPS address on the default port 443, so Studytools
-gets its own HTTPS port on the same name:
+bc9's tailnet HTTPS address already serves the homelab board on the default port 443 (and
+something else on 3000), so Studytools gets its own HTTPS port on the same name:
 
 ```
 sudo tailscale serve --bg --https=8443 http://127.0.0.1:8092
