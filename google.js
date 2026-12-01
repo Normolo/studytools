@@ -27,6 +27,7 @@ const ENDPOINTS = {
   token: 'https://oauth2.googleapis.com/token',
   revoke: 'https://oauth2.googleapis.com/revoke',
   calendar: 'https://www.googleapis.com/calendar/v3',
+  tasks: 'https://tasks.googleapis.com/tasks/v1',
 };
 
 const CALLBACK_PATH = '/auth/google/callback';
@@ -190,19 +191,23 @@ function status() {
 // ---------------------------------------------------------------------------
 // Google Calendar, read only
 // ---------------------------------------------------------------------------
-async function gget(pathAndQuery) {
+async function gfetch(api, pathAndQuery, opts) {
+  const o = opts || {};
   const token = await accessToken();
-  const r = await fetch(ENDPOINTS.calendar + pathAndQuery, {
-    headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000),
+  const r = await fetch(ENDPOINTS[api] + pathAndQuery, {
+    method: o.method || 'GET',
+    headers: { Authorization: 'Bearer ' + token, ...(o.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: o.body ? JSON.stringify(o.body) : undefined, signal: AbortSignal.timeout(15000),
   });
   let body = {};
-  try { body = await r.json(); } catch { /* not JSON */ }
+  try { body = await r.json(); } catch { /* not JSON, or empty (a delete) */ }
   if (!r.ok) {
     const msg = (body.error && body.error.message) || 'HTTP ' + r.status;
-    throw Object.assign(new Error('Google Calendar: ' + msg), { status: r.status });
+    throw Object.assign(new Error(`Google ${api === 'tasks' ? 'Tasks' : 'Calendar'}: ${msg}`), { status: r.status });
   }
   return body;
 }
+const gget = q => gfetch('calendar', q);
 
 const calendarCache = new Map();          // key -> { at, value }
 async function cached(key, ttl, fn) {
@@ -316,9 +321,51 @@ async function events(from, days, choice) {
   return { timeZone: tz, events: out, calendars: cals };
 }
 
+// ---------------------------------------------------------------------------
+// Google Tasks
+// ---------------------------------------------------------------------------
+// Your task lists: [{ id, name }].
+async function taskLists() {
+  const out = [];
+  let page = '';
+  for (let i = 0; i < 10; i++) {
+    const b = await gfetch('tasks', '/users/@me/lists?maxResults=100' + (page ? '&pageToken=' + encodeURIComponent(page) : ''));
+    out.push(...(b.items || []).map(l => ({ id: l.id, name: l.title || '(No name)' })));
+    if (!b.nextPageToken) break;
+    page = b.nextPageToken;
+  }
+  return out;
+}
+
+// Every task in a list, done and deleted ones too (so a delete in Google can be
+// seen), as Google sends them.
+async function listTasks(listId, opts) {
+  const o = opts || {};
+  const out = [];
+  let page = '';
+  for (let i = 0; i < 50; i++) {
+    const q = new URLSearchParams({ maxResults: '100', showCompleted: 'true', showHidden: 'true',
+                                    showDeleted: o.deleted === false ? 'false' : 'true' });
+    if (page) q.set('pageToken', page);
+    const b = await gfetch('tasks', `/lists/${encodeURIComponent(listId)}/tasks?${q}`);
+    out.push(...(b.items || []));
+    if (!b.nextPageToken) break;
+    page = b.nextPageToken;
+  }
+  return out;
+}
+const taskPath = (listId, id) => `/lists/${encodeURIComponent(listId)}/tasks` + (id ? '/' + encodeURIComponent(id) : '');
+const insertTask = (listId, body) => gfetch('tasks', taskPath(listId), { method: 'POST', body });
+const patchTask = (listId, id, body) => gfetch('tasks', taskPath(listId, id), { method: 'PATCH', body });
+async function deleteTask(listId, id) {
+  try { await gfetch('tasks', taskPath(listId, id), { method: 'DELETE' }); }
+  catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }   // already gone: fine
+}
+
 function forget() { calendarCache.clear(); }
 
 module.exports = {
   SCOPES, CALLBACK_PATH, ENDPOINTS, config, init, authUrl, finishSignIn, accessToken, disconnect, status,
   calendars, events, eventPieces, localParts, forget, readStore,
+  taskLists, listTasks, insertTask, patchTask, deleteTask,
 };

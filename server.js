@@ -8,7 +8,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const Planner = require('./planner.js'); // pure planning logic, shared with the page
-const Google = require('./google.js');   // Google sign-in and Calendar
+const Google = require('./google.js');   // Google sign-in, Calendar and Tasks
+const Sync = require('./sync.js');       // two-way sync of study tasks with a Google Tasks list
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -56,10 +57,13 @@ const DEFAULT_SETTINGS = {
   weekStartsOn: 1,          // 0 = Sunday, 1 = Monday
   sampleCalendar: true,     // show sample calendar events until Google Calendar is connected
   calendarChoice: {},       // Google calendar id -> shown or not; a calendar not in here follows Google's own tick
+  tasksList: null,          // Google Tasks list synced with the study tasks
+  remindersList: null,      // Google Tasks list shown on the Reminders page
+  tasksDatesAs: 'planned',  // tasks coming in from Google: their date is the planned day, or the due date
 };
 
 function freshData() {
-  return { settings: { ...DEFAULT_SETTINGS }, tasks: [], subjects: [] };
+  return { settings: { ...DEFAULT_SETTINGS }, tasks: [], subjects: [], gDeleted: [] };
 }
 
 // Set when data.json exists but cannot be read or parsed. Saving the empty
@@ -96,6 +100,7 @@ function loadData() {
     settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
     tasks:    Array.isArray(parsed.tasks) ? parsed.tasks : [],
     subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+    gDeleted: Array.isArray(parsed.gDeleted) ? parsed.gDeleted : [],   // Google tasks deleted here, still to delete there
   };
 }
 
@@ -166,6 +171,33 @@ function sanitizeSettings(input, prev) {
       }
       out.calendarChoice = c;
     }
+    for (const k of ['tasksList', 'remindersList']) {
+      if (input[k] === null || input[k] === '') out[k] = null;
+      else if (typeof input[k] === 'string' && input[k].length <= 300) out[k] = input[k];
+    }
+    if (['planned', 'due'].includes(input.tasksDatesAs)) out.tasksDatesAs = input.tasksDatesAs;
+  }
+  return out;
+}
+
+// A reminder as Google Tasks takes it. `isNew`: a title is needed.
+function sanitizeReminder(input, isNew) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('A reminder must be an object');
+  const has = k => Object.prototype.hasOwnProperty.call(input, k);
+  const out = {};
+  if (has('title') || isNew) {
+    if (typeof input.title !== 'string' || !input.title.trim()) throw new Error('A reminder needs a title');
+    out.title = input.title.trim().slice(0, 1000);
+  }
+  if (has('notes')) out.notes = typeof input.notes === 'string' ? input.notes.slice(0, 8000) : '';
+  if (has('date')) {
+    if (input.date === null || input.date === '') out.due = null;
+    else if (Planner.validDate(input.date)) out.due = input.date + 'T00:00:00.000Z';
+    else throw new Error('The date is not a date');
+  }
+  if (has('done')) {
+    out.status = input.done === true ? 'completed' : 'needsAction';
+    if (input.done !== true) out.completed = null;
   }
   return out;
 }
@@ -576,7 +608,41 @@ async function handle(req, res) {
       try { st.calendars = await Google.calendars(loadData().settings.calendarChoice); }
       catch (e) { st.error = e.message; }
     }
+    if (st.connected && !st.needsReconnect && st.tasksAccess) {
+      try { st.taskLists = await Google.taskLists(); }
+      catch (e) { st.tasksError = e.message; }
+    }
+    st.sync = Sync.status();
     return send(res, 200, st);
+  }
+  if (method === 'POST' && p === '/api/google/sync') {
+    return send(res, 200, await Sync.run());
+  }
+
+  // ---- Reminders: a Google Tasks list, read and written straight through ----
+  if (p === '/api/reminders' || p.startsWith('/api/reminders/')) {
+    const listId = loadData().settings.remindersList;
+    if (!listId) return send(res, 409, { error: 'No reminders list is linked yet (Settings, Google account)' });
+    const id = p.length > '/api/reminders/'.length ? decodeURIComponent(p.slice('/api/reminders/'.length)) : null;
+    try {
+      if (method === 'GET' && !id) {
+        const items = (await Google.listTasks(listId, { deleted: false })).filter(g => (g.title || '').trim() || g.notes)
+          .map(g => ({ id: g.id, title: g.title || '', notes: g.notes || '', date: g.due ? String(g.due).slice(0, 10) : null,
+                       done: g.status === 'completed', completed: g.completed || null, updated: g.updated || null }));
+        return send(res, 200, { list: listId, items });
+      }
+      if ((method === 'POST' && !id) || (method === 'PUT' && id)) {
+        const raw = await readBody(req);
+        const input = clean(() => sanitizeReminder(raw, id === null));
+        const g = method === 'POST' ? await Google.insertTask(listId, input) : await Google.patchTask(listId, id, input);
+        return send(res, method === 'POST' ? 201 : 200, { id: g.id });
+      }
+      if (method === 'DELETE' && id) { await Google.deleteTask(listId, id); return send(res, 200, { ok: true }); }
+    } catch (e) {
+      if (e.statusCode) throw e;
+      return send(res, 502, { error: e.message });
+    }
+    return send(res, 405, { error: 'Method not allowed' });
   }
   if (method === 'POST' && p === '/api/google/disconnect') {
     await Google.disconnect();
@@ -593,8 +659,10 @@ async function handle(req, res) {
   if (method === 'PUT' && p === '/api/settings') {
     const body = await readBody(req);
     const d = loadData();
+    const before = d.settings.tasksList;
     d.settings = sanitizeSettings(body, d.settings);
     saveData(d);
+    if (d.settings.tasksList !== before) Sync.soon(200);
     return send(res, 200, d.settings);
   }
 
@@ -608,6 +676,7 @@ async function handle(req, res) {
     const task = { id: newId(), ...t, createdAt: now, updatedAt: now };
     d.tasks.push(task);
     saveData(d);
+    Sync.soon();
     return send(res, 201, task);
   }
 
@@ -622,11 +691,14 @@ async function handle(req, res) {
       checkSubject(d, t);
       d.tasks[i] = { ...t, id: d.tasks[i].id, createdAt: d.tasks[i].createdAt, updatedAt: new Date().toISOString() };
       saveData(d);
+      Sync.soon();
       return send(res, 200, d.tasks[i]);
     }
     if (method === 'DELETE' && !m[2]) {
       const [gone] = d.tasks.splice(i, 1);
+      if (gone.gid && gone.glist) (d.gDeleted = d.gDeleted || []).push({ list: gone.glist, id: gone.gid });
       saveData(d);
+      Sync.soon();
       return send(res, 200, gone);
     }
     if (method === 'POST' && m[2]) {
@@ -635,9 +707,11 @@ async function handle(req, res) {
       const now = new Date().toISOString();
       d.tasks[i] = { ...a, updatedAt: now };
       const nb = { id: newId(), ...b, createdAt: now, updatedAt: now };
+      for (const k of ['gid', 'glist', 'gsynced', 'gDateIsDue']) delete nb[k];   // a new task, not the Google one
       if (!nb.sample) delete nb.sample;
       d.tasks.splice(i + 1, 0, nb);
       saveData(d);
+      Sync.soon();
       return send(res, 200, { first: d.tasks[i], second: nb });
     }
     return send(res, 405, { error: 'Method not allowed' });
@@ -746,10 +820,13 @@ const server = http.createServer((req, res) => {
 
 if (require.main === module) {
   loadData();   // log a broken data.json at startup, not at the first request
+  Sync.start();
   server.listen(PORT, HOST, () => {
     log('info', `Studytools v${appVersion()} at http://${HOST}:${PORT} (data in ${DATA_DIR})`);
   });
   process.on('unhandledRejection', r => log('error', 'unhandled promise rejection', r && r.stack ? r.stack : String(r)));
 }
+
+Sync.init({ loadData, saveData, log, newId });
 
 module.exports = { server, loadData, saveData, sanitizeSettings, DATA_DIR };

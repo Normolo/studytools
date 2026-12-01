@@ -305,6 +305,12 @@ calendar you use):
     in Google Calendar are ticked here too; untick any you don't want on the Week page
     (holidays, birthdays). The Week page now shows your real events instead of the
     samples.
+11. Under **Google Tasks**, pick your lists: **Study tasks** (e.g. *UoM Tasks*) and
+    **Reminders** (e.g. *UoM Reminders*). Before picking the study list, set **Dates
+    coming from Google are** to what the dates already in that list mean: *the planned
+    day* (the default) or *the due date*. Picking the study list syncs it straight away:
+    its open tasks appear on the Week page (dated ones on their day, the others in *To slot
+    in*), and the tasks you already had here go into that list.
 
 **If something goes wrong:**
 
@@ -323,12 +329,35 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 ---
 
+## Google Tasks
+
+**Study tasks** sync both ways with the list picked in Settings, about a minute after a
+change on either side (or at once with **Sync now**):
+
+| Studytools | Google Tasks |
+|---|---|
+| Title, notes, done | Title, notes, done (both ways) |
+| Planned day | The task's date (both ways). A new date from Google drops the start time |
+| Start time, length, subject | Not in Google (it has no fields for them) |
+| Due date | The last line of the notes: `Due Fri 4 Dec · Studytools` (taken off again when notes come back) |
+
+When both sides changed the same field since the last sync, the newer edit wins. A task
+deleted on one side is deleted on the other. Finished tasks already in the list when it is
+first linked stay in Google only. Sample tasks never go to Google. With **Dates coming from
+Google are: the due date**, a task that comes in from Google keeps its date as the due date,
+and Google keeps that date until you plan the task, when it becomes the planned day.
+
+**Reminders** (questions for lecturers and the like) are read and written straight to their
+own list: the Reminders page shows its open ones by day, adds, ticks off, edits and deletes
+them in Google, and keeps nothing of its own.
+
 ## Files
 
 | File | Purpose |
 |---|---|
 | `server.js` | HTTP server (built-in modules only): page, docs, `/healthz`, `/api/*`, data store |
-| `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600) and reading Google Calendar |
+| `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600), reading Google Calendar, the Google Tasks calls |
+| `sync.js` | Two-way sync of study tasks with a Google Tasks list (merge and runner) |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
 | `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
@@ -338,7 +367,7 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 | `deploy/` | The root runner, the unprivileged watcher, the GitHub reporter, and env file templates |
 | `systemd/` | The app's unit, and the runner's and watcher's units |
 | `design/` | The shared design language from Normolo/design-system, and its checks |
-| `planner.test.js`, `server.test.js`, `google.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
+| `planner.test.js`, `server.test.js`, `google.test.js`, `sync.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
 
 ## API
 
@@ -348,10 +377,13 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
 | GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}}`; `500 {ok:false}` when `data.json` is unreadable |
 | GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
-| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`) |
+| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`) |
 | GET | `/auth/google` | Start the Google sign-in (redirects to Google) |
 | GET | `/auth/google/callback` | Where Google sends you back; lands on Settings with `?google=connected` (or `denied`, `expired`, `error`) |
-| GET | `/api/google` | `{configured, missing, redirectUri, connected, email, needsReconnect, calendarAccess, tasksAccess, calendars}`. Never a token |
+| GET | `/api/google` | `{configured, missing, redirectUri, connected, email, needsReconnect, calendarAccess, tasksAccess, calendars, taskLists, sync}`. Never a token |
+| POST | `/api/google/sync` | Sync the study tasks now; returns `{at, ok, error, imported, updated, removed, pushed, linked}` |
+| GET, POST | `/api/reminders` | The reminders list's tasks `{list, items: [{id, title, notes, date, done}]}`; add one (`title`, `notes`, `date`) |
+| PUT, DELETE | `/api/reminders/:id` | Change (`title`, `notes`, `date`, `done`) or delete a reminder, in Google |
 | POST | `/api/google/disconnect` | Forget the sign-in here and revoke it at Google |
 | POST | `/api/tasks` | Add a task: `title`, `notes`, `subject`, `due`, `date` (the planned day), `start` (minutes after midnight), `minutes` (length) |
 | PUT | `/api/tasks/:id` | Change any of those fields, or `done` |
@@ -379,6 +411,12 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.4.0 — 2026-12-01
+- Google Tasks: pick a study list and a reminders list in Settings. Study tasks sync both
+  ways with their list (title, notes, planned day, done; the due date as the notes' last
+  line; time, length and subject stay here), newest edit wins, deletes go both ways.
+- Reminders page: the reminders list by day, add, tick off, edit, delete, straight in Google.
 
 ### v0.3.0 — 2026-12-01
 - Google sign-in: **Connect Google** in Settings (OAuth with PKCE, through the tailnet

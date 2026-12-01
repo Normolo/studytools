@@ -59,6 +59,7 @@ const fakeServer = http.createServer((req, res) => {
     }
     if (u.pathname === '/revoke') { fake.revoked.push(form.get('token')); return json(200, {}); }
     if (!/^Bearer at-\d+$/.test(req.headers.authorization || '')) return json(401, { error: { message: 'Invalid Credentials' } });
+    if (u.pathname.startsWith('/tasks/v1')) return fakeTasks(req, u, body, json, res);
     if (u.pathname === '/calendar/v3/users/me/calendarList') {
       return json(200, { items: [
         { id: 'primary', summary: 'beva@example.com', primary: true, selected: true, timeZone: 'Europe/Malta' },
@@ -75,11 +76,50 @@ const fakeServer = http.createServer((req, res) => {
   });
 });
 
+// Google Tasks: two lists, kept in memory.
+const gt = {
+  lists: [{ id: 'L1', title: 'UoM Tasks' }, { id: 'L2', title: 'UoM Reminders' }],
+  tasks: {
+    L1: [{ id: 't1', title: 'Linear algebra tutorial sheet 3', due: '2026-12-09T00:00:00.000Z', status: 'needsAction', updated: '2026-12-01T08:00:00.000Z' },
+         { id: 't2', title: 'Discrete PP 2017', status: 'needsAction', updated: '2026-12-01T08:00:00.000Z' },
+         { id: 't3', title: 'Done long ago', status: 'completed', updated: '2026-11-01T08:00:00.000Z' }],
+    L2: [{ id: 'r1', title: 'Analysis tutorial sheet 1', notes: 'Q5: proofs', due: '2026-12-07T00:00:00.000Z', status: 'needsAction' }],
+  },
+  next: 100,
+};
+function fakeTasks(req, u, body, json, res) {
+  const p = u.pathname.slice('/tasks/v1'.length);
+  if (p === '/users/@me/lists') return json(200, { items: gt.lists });
+  const m = /^\/lists\/([^/]+)\/tasks(?:\/([^/]+))?$/.exec(p);
+  if (!m || !gt.tasks[m[1]]) return json(404, { error: { message: 'Not found' } });
+  const list = gt.tasks[m[1]], id = m[2] && decodeURIComponent(m[2]);
+  const now = new Date().toISOString();
+  if (req.method === 'GET' && !id) {
+    const all = u.searchParams.get('showDeleted') === 'true';
+    return json(200, { items: list.filter(t => all || !t.deleted) });
+  }
+  if (req.method === 'POST' && !id) {
+    const t = { ...JSON.parse(body), id: 'g' + gt.next++, updated: now };
+    if (t.due === null) delete t.due;
+    list.push(t);
+    return json(200, t);
+  }
+  const t = list.find(x => x.id === id);
+  if (!t) return json(404, { error: { message: 'Not found' } });
+  if (req.method === 'PATCH') {
+    Object.assign(t, JSON.parse(body), { updated: now });
+    if (t.due === null) delete t.due;
+    return json(200, t);
+  }
+  if (req.method === 'DELETE') { t.deleted = true; res.writeHead(204); return res.end(); }
+  json(405, {});
+}
+
 let base;
 test.before(async () => {
   await new Promise(r => fakeServer.listen(0, '127.0.0.1', r));
   const g = `http://127.0.0.1:${fakeServer.address().port}`;
-  Object.assign(Google.ENDPOINTS, { auth: g + '/auth', token: g + '/token', revoke: g + '/revoke', calendar: g + '/calendar/v3' });
+  Object.assign(Google.ENDPOINTS, { auth: g + '/auth', token: g + '/token', revoke: g + '/revoke', calendar: g + '/calendar/v3', tasks: g + '/tasks/v1' });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -187,6 +227,62 @@ test('a revoked sign-in asks you to sign in again', async () => {
   const { cb } = await signIn();                                   // signing in again fixes it
   assert.strictEqual(cb.headers.get('location'), '/?google=connected#settings');
   assert.strictEqual((await (await get('/api/google')).json()).needsReconnect, false);
+});
+
+const api = (m, p, body) => fetch(base + p, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+
+test('Google Tasks: pick the lists, then study tasks sync both ways', async () => {
+  const g = (await api('GET', '/api/google')).body;
+  assert.deepStrictEqual(g.taskLists.map(l => l.name), ['UoM Tasks', 'UoM Reminders']);
+  await api('PUT', '/api/settings', { tasksList: 'L1', remindersList: 'L2' });
+  let s = (await api('POST', '/api/google/sync')).body;
+  assert.strictEqual(s.ok, true, s.error);
+  assert.strictEqual(s.imported, 2);
+  let d = (await api('GET', '/api/data')).body;
+  const sheet = d.tasks.find(t => t.title === 'Linear algebra tutorial sheet 3');
+  assert.deepStrictEqual([sheet.date, sheet.start, sheet.gid], ['2026-12-09', null, 't1']);
+  assert.ok(!d.tasks.some(t => t.title === 'Done long ago'));
+  // Plan it at a time and tick it off here: Google gets the day and done, not the time.
+  await api('PUT', '/api/tasks/' + sheet.id, { date: '2026-12-08', start: 600, minutes: 90, due: '2026-12-09', done: true });
+  // A new task here goes to Google.
+  const nt = (await api('POST', '/api/tasks', { title: 'Revise lecture 7', date: '2026-12-10', start: 540 })).body;
+  s = (await api('POST', '/api/google/sync')).body;
+  assert.strictEqual(s.ok, true, s.error);
+  const t1 = gt.tasks.L1.find(t => t.id === 't1');
+  assert.deepStrictEqual([t1.due, t1.status, t1.notes], ['2026-12-08T00:00:00.000Z', 'completed', 'Due Wed 9 Dec · Studytools']);
+  const added = gt.tasks.L1.find(t => t.title === 'Revise lecture 7');
+  assert.ok(added && added.due === '2026-12-10T00:00:00.000Z');
+  d = (await api('GET', '/api/data')).body;
+  assert.strictEqual(d.tasks.find(t => t.id === nt.id).gid, added.id);
+  // Changed in Google: comes in, and keeps the time here when the day is the same.
+  Object.assign(t1, { title: 'Linear algebra sheet 3 (redo)', updated: new Date(Date.now() + 5000).toISOString() });
+  await api('POST', '/api/google/sync');
+  d = (await api('GET', '/api/data')).body;
+  const back = d.tasks.find(t => t.gid === 't1');
+  assert.deepStrictEqual([back.title, back.start, back.minutes], ['Linear algebra sheet 3 (redo)', 600, 90]);
+  // Deleted here: deleted in Google.
+  await api('DELETE', '/api/tasks/' + nt.id);
+  const s3 = (await api('POST', '/api/google/sync')).body;
+  assert.strictEqual(s3.ok, true, s3.error);
+  assert.strictEqual(added.deleted, true);
+  assert.deepStrictEqual((await api('GET', '/api/data')).body.gDeleted, []);
+});
+
+test('Reminders: read and written straight to their Google list', async () => {
+  let r = await api('GET', '/api/reminders');
+  assert.deepStrictEqual(r.body.items.map(i => [i.title, i.date, i.notes]), [['Analysis tutorial sheet 1', '2026-12-07', 'Q5: proofs']]);
+  const c = await api('POST', '/api/reminders', { title: 'Ask about q2.5', notes: 'Linear algebra', date: '2026-12-09' });
+  assert.strictEqual(c.status, 201);
+  assert.strictEqual((await api('POST', '/api/reminders', { title: '  ' })).status, 400);
+  await api('PUT', '/api/reminders/' + c.body.id, { done: true });
+  assert.strictEqual(gt.tasks.L2.find(t => t.id === c.body.id).status, 'completed');
+  await api('PUT', '/api/reminders/' + c.body.id, { done: false, date: null });
+  const back = gt.tasks.L2.find(t => t.id === c.body.id);
+  assert.deepStrictEqual([back.status, back.completed, back.due], ['needsAction', null, undefined]);
+  await api('DELETE', '/api/reminders/' + c.body.id);
+  r = await api('GET', '/api/reminders');
+  assert.ok(!r.body.items.some(i => i.id === c.body.id));
+  assert.ok(!(await api('GET', '/api/data')).body.tasks.some(t => t.title === 'Ask about q2.5'), 'reminders are not study tasks');
 });
 
 test('disconnect forgets the token here and revokes it at Google', async () => {

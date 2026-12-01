@@ -367,6 +367,13 @@
   .row.done .tt > div:first-child { text-decoration: line-through; color: var(--muted); }
   .group-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 18px 0 4px; }
   .group-title:first-child { margin-top: 0; }
+  .group-title.today { color: var(--accent); }
+  .group-title.late { color: var(--red); }
+  .row .tt .notes { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: pre-line;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .row.done .tt > div:first-child { text-decoration: line-through; color: var(--muted); }
+  .fold { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; padding: 14px 4px 4px; font-weight: 600; }
+  .sync-line { font-size: 12px; color: var(--muted); }
   .empty { color: var(--muted); font-size: 13px; padding: 10px 4px; }
   .swatches { display: flex; gap: 6px; }
   .swatch { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 2px solid transparent; cursor: pointer; padding: 0; }
@@ -443,6 +450,7 @@
     <button id="nav-today" onclick="showPanel('today')">Today</button>
     <button id="nav-week" onclick="showPanel('week')">Week</button>
     <button id="nav-tasks" onclick="showPanel('tasks')">Tasks</button>
+    <button id="nav-reminders" onclick="showPanel('reminders')">Reminders</button>
     <button id="nav-subjects" onclick="showPanel('subjects')">Subjects</button>
     <button id="nav-settings" onclick="showPanel('settings')">Settings</button>
   </div>
@@ -504,6 +512,19 @@
   <div class="card" id="tasks-list"></div>
 </div>
 
+<!-- ═══════════════ REMINDERS ═══════════════ -->
+<div id="panel-reminders" class="panel">
+  <div class="toolbar"><h2>Reminders</h2><span class="sub" id="rem-sub"></span></div>
+  <div class="card" style="max-width:720px">
+    <form class="srow" id="rem-add" onsubmit="addReminder(event)">
+      <input type="text" id="rem-title" placeholder="Add a reminder, e.g. ask about question 2.5" style="flex:1;width:auto" maxlength="1000" autocomplete="off">
+      <input type="date" id="rem-date" style="width:auto" aria-label="Day">
+      <button class="btn primary" type="submit">Add</button>
+    </form>
+    <div id="rem-list"><div class="empty">Loading…</div></div>
+  </div>
+</div>
+
 <!-- ═══════════════ SUBJECTS ═══════════════ -->
 <div id="panel-subjects" class="panel">
   <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page</span></div>
@@ -550,6 +571,24 @@
 </div>
 
 <!-- ═══════════════ TASK DIALOG ═══════════════ -->
+<dialog id="rem-dlg">
+  <form method="dialog" onsubmit="return saveReminderForm(event)">
+    <h3>Reminder</h3>
+    <div class="form">
+      <div class="full"><label for="r-title">Title</label><input type="text" id="r-title" required maxlength="1000" autocomplete="off"></div>
+      <div><label for="r-date">Day</label><input type="date" id="r-date"></div>
+      <div></div>
+      <div class="full"><label for="r-notes">Notes</label><textarea id="r-notes" maxlength="8000"></textarea></div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="submit">Save</button>
+      <button class="btn" type="button" onclick="$('rem-dlg').close()">Cancel</button>
+      <span class="grow"></span>
+      <button class="btn danger" type="button" onclick="deleteReminderFromDlg()">Delete</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="task-dlg">
   <form method="dialog" onsubmit="return saveTaskForm(event)">
     <h3 id="dlg-title">New task</h3>
@@ -768,7 +807,7 @@ async function removeSample() {
 // ═══════════════════════════════════════════════════════════
 //  Navigation: the page is in the URL hash, so a reload stays put
 // ═══════════════════════════════════════════════════════════
-const PANELS = ['today', 'week', 'tasks', 'subjects', 'settings'];
+const PANELS = ['today', 'week', 'tasks', 'reminders', 'subjects', 'settings'];
 function showPanel(name) {
   if (!PANELS.includes(name)) name = 'week';
   for (const p of PANELS) {
@@ -777,6 +816,7 @@ function showPanel(name) {
   }
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if (name === 'week') { renderWeek(); scrollToWork(); }
+  if (name === 'reminders') loadReminders();
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -1446,6 +1486,7 @@ function renderGoogle() {
     list.append(lab);
   }
   box.append(h, list);
+  renderGoogleTasks(box);
 }
 
 async function setCalendarShown(id, shown) {
@@ -1465,6 +1506,159 @@ async function disconnectGoogle() {
     renderGoogle(); renderSettings(); loadCalendar(true);
     toast('Google disconnected');
   } catch (e) { toast('Could not disconnect: ' + e.message, { bad: true }); }
+}
+
+// ── Google Tasks lists in Settings ───────────────────────────
+function renderGoogleTasks(box) {
+  const g = google;
+  const h = el('h3', '', 'Google Tasks'); h.style.marginTop = '16px';
+  box.append(h);
+  if (!g.tasksAccess) {
+    const p = el('p', 'hint', 'Tasks access was not ticked when you signed in. Reconnect and tick "Create, edit and delete your tasks".');
+    const a = el('a', 'btn', 'Reconnect'); a.href = '/auth/google';
+    box.append(p, a); return;
+  }
+  if (g.tasksError) { box.append(el('p', 'hint', 'Could not list your task lists: ' + g.tasksError)); return; }
+  const lists = g.taskLists || [];
+  const pick = (id, label, key, help) => {
+    const row = el('div', 'srow');
+    const lab = el('label', '', label); lab.htmlFor = id;
+    const sel = el('select'); sel.id = id;
+    sel.append(new Option('Not linked', ''));
+    for (const l of lists) sel.append(new Option(l.name, l.id));
+    sel.value = data.settings[key] || '';
+    sel.onchange = () => saveGoogleSetting({ [key]: sel.value || null });
+    row.append(lab, sel);
+    box.append(row, el('p', 'hint', help));
+  };
+  pick('s-tasks-list', 'Study tasks', 'tasksList',
+    'Synced both ways with your tasks here. The Google date is the day you plan to do it; time, length, subject and due date stay in Studytools.');
+  const row = el('div', 'srow');
+  const lab = el('label', '', 'Dates coming from Google are'); lab.htmlFor = 's-dates-as';
+  const sel = el('select'); sel.id = 's-dates-as';
+  sel.append(new Option('The planned day', 'planned'), new Option('The due date', 'due'));
+  sel.value = data.settings.tasksDatesAs || 'planned';
+  sel.onchange = () => saveGoogleSetting({ tasksDatesAs: sel.value });
+  row.append(lab, sel);
+  box.append(row);
+  pick('s-rem-list', 'Reminders', 'remindersList', 'Shown on the Reminders page: questions for your lecturers and other reminders.');
+  if (data.settings.tasksList) {
+    const s = g.sync || {};
+    const line = el('div', 'srow');
+    let text = 'Not synced yet';
+    if (s.running) text = 'Syncing…';
+    else if (s.ok === false) text = 'Last sync failed: ' + s.error;
+    else if (s.at) text = `Synced at ${new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, ${s.linked} tasks linked`;
+    const b = el('button', 'btn small', 'Sync now'); b.onclick = syncNow;
+    line.append(el('span', 'sync-line' + (s.ok === false ? ' bad' : ''), text), b);
+    box.append(line);
+  }
+}
+
+async function saveGoogleSetting(patch) {
+  try {
+    data.settings = await api('PUT', '/api/settings', { ...data.settings, ...patch });
+    toast('Saved');
+    if ('tasksList' in patch && patch.tasksList) await syncNow();
+    else loadGoogle();
+  } catch (e) { toast('Not saved: ' + e.message, { bad: true }); }
+}
+
+async function syncNow() {
+  try {
+    const s = await api('POST', '/api/google/sync');
+    if (s.ok === false) toast('Sync failed: ' + s.error, { bad: true });
+    else if (s.at) toast(s.imported ? `Synced: ${s.imported} new from Google` : 'Synced');
+    await load();
+  } catch (e) { toast('Sync failed: ' + e.message, { bad: true }); }
+}
+
+// ── Reminders page: the reminders list in Google Tasks, read and written straight through ──
+let reminders = null, remEditId = null, remShowDone = false;
+async function loadReminders() {
+  if (!data.settings || !data.settings.remindersList) { reminders = { unlinked: true }; renderReminders(); return; }
+  try { reminders = await api('GET', '/api/reminders'); }
+  catch (e) { reminders = { error: e.message }; }
+  renderReminders();
+}
+function renderReminders() {
+  const box = $('rem-list'); box.innerHTML = '';
+  const r = reminders;
+  $('rem-add').hidden = !(r && r.items);
+  if (!r) { box.append(el('div', 'empty', 'Loading…')); return; }
+  if (r.unlinked) {
+    const e = el('div', 'empty', 'No reminders list is linked yet. Pick one in Settings, Google account. ');
+    const a = el('a', '', 'Open Settings'); a.href = '#settings'; e.append(a); box.append(e);
+    $('rem-sub').textContent = ''; return;
+  }
+  if (r.error) { box.append(el('div', 'empty', 'Could not read the reminders from Google: ' + r.error)); return; }
+  const list = (google && google.taskLists || []).find(l => l.id === data.settings.remindersList);
+  const open = r.items.filter(i => !i.done), done = r.items.filter(i => i.done);
+  $('rem-sub').textContent = `${open.length} open${list ? ' in ' + list.name : ''}`;
+  const today = todayStr();
+  const groupOf = i => !i.date ? 'No day' : i.date < today ? 'Earlier' : i.date === today ? 'Today' : fmtDN.format(asDate(i.date)) + ', ' + fmtDM.format(asDate(i.date));
+  open.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  let last = null;
+  if (!open.length) box.append(el('div', 'empty', 'Nothing to ask or remember. Add one above.'));
+  for (const i of open) {
+    const g = groupOf(i);
+    if (g !== last) { box.append(el('div', 'group-title' + (g === 'Today' ? ' today' : g === 'Earlier' ? ' late' : ''), g)); last = g; }
+    box.append(reminderRow(i));
+  }
+  if (done.length) {
+    const f = el('button', 'fold', `${remShowDone ? '▾' : '▸'} Done (${done.length})`);
+    f.onclick = () => { remShowDone = !remShowDone; renderReminders(); };
+    box.append(f);
+    if (remShowDone) for (const i of done.sort((a, b) => (b.completed || '').localeCompare(a.completed || ''))) box.append(reminderRow(i));
+  }
+}
+function reminderRow(i) {
+  const r = el('div', 'row' + (i.done ? ' done' : ''));
+  const c = el('button', 'check' + (i.done ? ' on' : ''), i.done ? '✓' : '');
+  c.setAttribute('aria-label', i.done ? 'Mark not done' : 'Mark done');
+  c.onclick = () => putReminder(i.id, { done: !i.done }, i.done ? 'Back on the list' : 'Done');
+  const tt = el('div', 'tt'); tt.onclick = () => openReminder(i.id);
+  tt.append(el('div', '', i.title || '(No title)'));
+  if (i.notes) tt.append(el('div', 'notes', i.notes));
+  r.append(c, tt);
+  return r;
+}
+async function putReminder(id, patch, label) {
+  const it = reminders.items.find(x => x.id === id);
+  if (it) { Object.assign(it, patch); renderReminders(); }
+  try { await api('PUT', '/api/reminders/' + encodeURIComponent(id), patch); toast(label || 'Saved'); }
+  catch (e) { toast('Not saved: ' + e.message, { bad: true }); }
+  loadReminders();
+}
+async function addReminder(e) {
+  e.preventDefault();
+  const title = $('rem-title').value.trim();
+  if (!title) return;
+  try {
+    await api('POST', '/api/reminders', { title, date: $('rem-date').value || null });
+    $('rem-title').value = ''; toast('Added');
+  } catch (err) { toast('Not added: ' + err.message, { bad: true }); }
+  loadReminders();
+}
+function openReminder(id) {
+  const i = reminders.items.find(x => x.id === id);
+  if (!i) return;
+  remEditId = id;
+  $('r-title').value = i.title; $('r-date').value = i.date || ''; $('r-notes').value = i.notes || '';
+  $('rem-dlg').showModal(); $('r-title').focus();
+}
+function saveReminderForm(e) {
+  e.preventDefault();
+  $('rem-dlg').close();
+  putReminder(remEditId, { title: $('r-title').value, notes: $('r-notes').value, date: $('r-date').value || null });
+  return false;
+}
+async function deleteReminderFromDlg() {
+  $('rem-dlg').close();
+  reminders.items = reminders.items.filter(x => x.id !== remEditId); renderReminders();
+  try { await api('DELETE', '/api/reminders/' + encodeURIComponent(remEditId)); toast('Deleted'); }
+  catch (e) { toast('Not deleted: ' + e.message, { bad: true }); }
+  loadReminders();
 }
 
 // Back from Google: say how it went, then tidy the address.
