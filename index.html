@@ -333,14 +333,7 @@
     cursor: pointer; text-align: left; overflow: hidden; z-index: 4; }
   .sug .t { font-weight: 600; }
   .sug:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
-  .sug.proposed { z-index: 3; padding-right: 22px; }
-  .sug.proposed.picked { border-style: solid; background: color-mix(in srgb, var(--c) 22%, transparent); }
-  .sug.proposed .drop { position: absolute; top: 2px; right: 4px; width: 16px; height: 16px; line-height: 16px;
-    text-align: center; border-radius: 50%; font-size: 13px; }
-  .sug.proposed .drop:hover { background: color-mix(in srgb, var(--c) 25%, transparent); }
-  .sug.alt { z-index: 2; opacity: .8; border-width: 1px; }
-  .sug.start { font-size: 11px; font-weight: 600; padding: 1px 6px; white-space: nowrap; text-overflow: ellipsis; }
-  .sug.alt:hover { opacity: 1; }
+  .sug.proposed { z-index: 3; }
   .sug.late { --c: var(--ds-warn); opacity: .85; }
   .mi.proposed { border: 1px dashed var(--c); background: transparent; color: var(--c); }
   .plan-bar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
@@ -1237,59 +1230,30 @@ function renderWeek() {
   if (sel && !sel.done && last >= today) {
     const from = first < today ? today : first;
     const selEx = !sel.due ? examOf(sel) : null;
-    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 300, perDay: 14, step: 60, pastDue: true, buffer: buffer() })
+    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 60, perDay: 4, pastDue: true, buffer: buffer() })
       .filter(s => !(s.date === sel.date && s.start === sel.start));
     for (const s of slots) {
       const col = body.querySelector(`.col[data-date="${s.date}"]`);
       if (!col) continue;
-      // A start every hour: each is a short chip at its start time, so they don't overlap.
-      const b = el('button', 'sug start ' + colourClass(sel) + (s.late ? ' late' : ''),
-        `+ ${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}${s.late ? ' · late' : ''}`);
-      b.style.top = minToPx(s.start) + 'px'; b.style.height = minToPx(Math.min(s.minutes, 55)) - 2 + 'px';
-      b.title = `Plan ${sel.title} here, ${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}` + (s.late ? ' (after its deadline)' : '');
+      const b = el('button', 'sug ' + colourClass(sel) + (s.late ? ' late' : ''));
+      b.append(el('div', 't', '+ ' + sel.title), el('div', '', `${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}${s.late ? ' · after its deadline' : ''}`));
+      b.style.top = minToPx(s.start) + 'px'; b.style.height = minToPx(s.minutes) - 2 + 'px';
+      b.title = s.late ? 'Plan it here (after its deadline)' : 'Plan it here';
       b.onclick = e => { e.stopPropagation(); updateTask(sel.id, { date: s.date, start: s.start }, 'Planned'); };
       col.append(b);
     }
   }
 
-  // Auto-plan's suggestion: dashed blocks. Click one to see its other free
-  // slots (click one of those to move it there); × leaves it out.
-  const shown = planShown();
-  if (planPick && !shown.some(g => g.id === planPick)) planPick = null;
-  for (const g of shown) {
+  // Auto-plan's suggestion: dashed blocks; click one to leave it out.
+  for (const g of planShown()) {
     const t = taskById(g.id), col = body.querySelector(`.col[data-date="${g.date}"]`);
     if (!t || !col) continue;
-    const b = el('button', 'sug proposed ' + colourClass(t) + (planPick === g.id ? ' picked' : ''));
-    b.append(el('div', 't', t.title), el('div', '', `${P.fmtTime(g.start)} to ${P.fmtTime(g.start + g.minutes)}`
-      + (planPick === g.id ? ' · pick another slot' : ' · click for other slots')));
-    const x = el('span', 'drop', '×'); x.title = 'Leave it out'; x.setAttribute('role', 'button'); x.setAttribute('aria-label', 'Leave ' + t.title + ' out');
-    x.onclick = e => { e.stopPropagation(); dropFromPlan(g.id); };
-    b.append(x);
+    const b = el('button', 'sug proposed ' + colourClass(t));
+    b.append(el('div', 't', t.title), el('div', '', `${P.fmtTime(g.start)} to ${P.fmtTime(g.start + g.minutes)} · click to leave out`));
     b.style.top = minToPx(g.start) + 'px'; b.style.height = minToPx(g.minutes) - 2 + 'px';
-    b.title = 'Suggested by auto-plan. Click to see other free slots for it.';
-    b.onclick = e => { e.stopPropagation(); planPick = planPick === g.id ? null : g.id; renderWeek(); };
+    b.title = 'Suggested by auto-plan. Click to leave it out.';
+    b.onclick = e => { e.stopPropagation(); dropFromPlan(g.id); };
     col.append(b);
-  }
-  const pg = planPick && shown.find(g => g.id === planPick);
-  if (pg) {
-    const t = taskById(pg.id);
-    // Busy: everything planned, and the other suggested sessions.
-    const others = shown.filter(g => g.id !== pg.id).map(g => ({ id: 'plan-' + g.id, date: g.date, start: g.start, minutes: g.minutes }));
-    const from = first < today ? today : first;
-    const due = t.due || (examOf(t) ? P.addDays(examOf(t).date, -1) : null);
-    const alts = P.suggestSlots({ ...t, due }, events, [...data.tasks, ...others],
-      { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 300, perDay: 14, step: 60, pastDue: true, buffer: buffer() })
-      .filter(a => !(a.date === pg.date && a.start < pg.start + pg.minutes && a.start + a.minutes > pg.start));   // not under the picked one
-    for (const a of alts) {
-      const col = body.querySelector(`.col[data-date="${a.date}"]`);
-      if (!col) continue;
-      const b = el('button', 'sug alt start ' + colourClass(t) + (a.late ? ' late' : ''),
-        `→ ${P.fmtTime(a.start)} to ${P.fmtTime(a.start + a.minutes)}${a.late ? ' · late' : ''}`);
-      b.style.top = minToPx(a.start) + 'px'; b.style.height = minToPx(Math.min(a.minutes, 55)) - 2 + 'px';
-      b.title = `Move ${t.title} here, ${P.fmtTime(a.start)} to ${P.fmtTime(a.start + a.minutes)}` + (a.late ? ' (after its deadline)' : '');
-      b.onclick = e => { e.stopPropagation(); movePlanned(pg.id, a.date, a.start); };
-      col.append(b);
-    }
   }
   renderSide(days.length === 7 ? 'This week' : 'These days', busyTot, studyTot, freeTot);
 }
@@ -1332,7 +1296,7 @@ function renderMonth(days, events, today) {
       const t = taskById(g.id); if (!t) continue;
       timed.push({ at: g.start, g: () => {
         const n = el('button', 'mi proposed ' + colourClass(t)); n.append(el('span', 'tm', P.fmtTime(g.start)), document.createTextNode(t.title));
-        n.title = 'Suggested by auto-plan. Click to see its other free slots.'; n.onclick = () => { planPick = g.id; setMode('week', g.date); }; return n; } });
+        n.title = 'Suggested by auto-plan. Click to leave it out.'; n.onclick = () => dropFromPlan(g.id); return n; } });
     }
     timed.sort((a, b) => a.at - b.at);
     for (const x of timed) items.push(() => x.g ? x.g() : x.t ? monthTask(x.t) : monthEvent(x.e));
@@ -1472,7 +1436,7 @@ function renderSelected() {
   f.append(el('span', '', '⚑ Deadline'), el('b', t.due && P.daysBetween(todayStr(), t.due) <= 1 ? 'bad' : '', t.due ? `${fmtShortDay(t.due)}, ${dueRel(t)}` : 'No due date'));
   card.append(f);
   if (!t.done) {
-    const p = el('p', 'hint', 'Each dashed mark is a start time it fits at (every hour in the free gaps); orange ones are after its deadline. Click one to plan it there.');
+    const p = el('p', 'hint', 'Dashed blocks are the free slots it fits in, up to 4 a day; orange ones are after its deadline. Click one to plan it there.');
     p.style.marginTop = '8px'; card.append(p);
   }
   const a = el('div', 'sel-actions');
@@ -1692,7 +1656,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && drag) { endDragCommon(); render(); return; }   // cancel a drag, like Notion
   if (e.key === 'Escape' && mdrag) { monthDragStop(); render(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
-  if (e.key === 'Escape' && planPick) { planPick = null; renderWeek(); return; }
   if (e.key === 'Escape' && selectedId) select(null);
   if (e.key === 'Escape' && selectMode && $('panel-tasks').classList.contains('active')) toggleSelectMode();
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) deleteTask(selectedId);
@@ -1796,6 +1759,19 @@ function planShown() {
 async function autoPlanPreview(ids) {
   const today = todayStr();
   const only = ids ? new Set(ids.filter(id => { const t = taskById(id); return t && !t.done; })) : null;
+  // One task: show every free slot it could move to on the Week page (dashed
+  // blocks, orange after its deadline) and let you pick, instead of one suggestion.
+  if (only && only.size === 1) {
+    const id = [...only][0], t = taskById(id);
+    picked.clear(); selectMode = false; planPreview = null;
+    selectedId = id;
+    if (view.mode !== 'week') view.mode = 'week';
+    const day = t.date && t.date >= today ? t.date : today;
+    if (!visibleDays().includes(day)) view.anchor = dayCount() === 7 ? P.weekStart(day, data.settings.weekStartsOn) : day;
+    showPanel('week'); loadCalendar(); render();
+    toast('Pick one of the dashed slots to move it there. Use › for later weeks.');
+    return;
+  }
   const todo = only ? [...only] : data.tasks.filter(t => !t.done && !t.date);
   if (!todo.length) { toast(only ? 'Nothing to replan: those tasks are done' : 'Nothing to plan: every task has a day'); return; }
   const replan = {};
@@ -1826,21 +1802,12 @@ async function autoPlanPreview(ids) {
   } catch (e) { toast('Could not plan: ' + e.message, { bad: true }); }
   finally { $('auto-plan').disabled = false; }
 }
-let planPick = null;                  // the suggested session whose other slots are shown
-function movePlanned(id, date, start) {
-  const g = planPreview && planPreview.plan.find(x => x.id === id);
-  if (!g) return;
-  g.date = date; g.start = start;
-  if (planPreview.late) planPreview.late = planPreview.late.filter(l => l.id !== id || date > l.due);
-  planPick = null;
-  render();
-}
 function dropFromPlan(id) {
   if (!planPreview) return;
   planPreview.plan = planPreview.plan.filter(g => g.id !== id);
   render();
 }
-function discardPlan() { planPreview = null; planPick = null; render(); }
+function discardPlan() { planPreview = null; render(); }
 async function acceptPlan() {
   const items = planShown();
   if (!items.length) { discardPlan(); return; }
@@ -1865,7 +1832,7 @@ function renderPlanBar() {
   const days = new Set(items.map(g => g.date)).size;
   const span = items.length ? `${dayMonth(items.map(g => g.date).sort()[0])} to ${dayMonth(items.map(g => g.date).sort().pop())}` : '';
   bar.append(el('span', '', items.length
-    ? `${planPreview.replan ? 'Replan' : 'Auto-plan'} suggests ${items.length} ${items.length === 1 ? 'session' : 'sessions'} on ${days} ${days === 1 ? 'day' : 'days'} (${span}), at most ${P.fmtLength(st.planCap ?? 180)} of study and ${st.planPapers ?? 1} past ${(st.planPapers ?? 1) === 1 ? 'paper' : 'papers'} a day, ${P.fmtTime(st.planFrom ?? 540)} to ${P.fmtTime(st.planTo ?? 1200)}. Click a dashed block to see its other free slots, or × to leave it out.`
+    ? `${planPreview.replan ? 'Replan' : 'Auto-plan'} suggests ${items.length} ${items.length === 1 ? 'session' : 'sessions'} on ${days} ${days === 1 ? 'day' : 'days'} (${span}), at most ${P.fmtLength(st.planCap ?? 180)} of study and ${st.planPapers ?? 1} past ${(st.planPapers ?? 1) === 1 ? 'paper' : 'papers'} a day, ${P.fmtTime(st.planFrom ?? 540)} to ${P.fmtTime(st.planTo ?? 1200)}. Click a dashed block to leave it out.`
     : 'Nothing left in the suggestion.'));
   bar.append(el('span', 'grow'));
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };

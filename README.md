@@ -22,9 +22,8 @@ the sync is in, the Google Task's date is the day you plan to do it.
   The 30 minutes before and after each event (striped) are kept clear for getting there
   and back: not free, and no slot is suggested in them. Settings → Planning sets how long.
 - **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
-  and dashed marks show every start time it fits at on the days shown: the start of each
-  free gap, then every hour after it while it still fits (orange ones are after its due
-  date). Click one to plan it there.
+  and dashed blocks show the free slots long enough for it on the days shown (up to 4 a
+  day; orange ones are after its due date): click one to plan it there.
 - **Dragging** works like Notion Calendar: while you drag, the task stays where it was,
   faded, and a solid preview shows exactly where it will land, with its start and end
   time in the block and in the hour column, and the day it lands on lit up. Everything
@@ -336,9 +335,7 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 **Auto-plan** on the Week page suggests a day and time for every task still to slot in,
 over the next 4 weeks. It only suggests: the sessions show as dashed blocks (on the Week
-and Month views). Click one to see the other free slots it fits in on the days shown
-(a dashed mark for every start time it fits at, an hour apart; orange after its deadline) and click one of those to move it there;
-its × leaves it out. Nothing is booked until you press
+and Month views), clicking one leaves it out, and nothing is booked until you press
 **Accept** (one Undo takes it all back). Once accepted they are normal tasks you can drag.
 
 It keeps to the limits in Settings → Planning:
@@ -354,10 +351,11 @@ It keeps to the limits in Settings → Planning:
 - A task that only fits after its deadline is still suggested, with a warning in the bar;
   one with no room in 4 weeks is listed there too.
 
-**Replan** does the same for tasks you pick, planned or not: select them on the Tasks page
-(Select, then Replan in the bar), or pick one on the Week page and press Replan beside it.
-Only those tasks move, everything else stays put, and the new slots are again a preview
-until you press **Move**.
+**Replan** on one task opens the Week page with that task picked: every free slot it fits
+in shows as a dashed block (orange after its deadline), and clicking one moves it there.
+On several tasks (Tasks page: Select, then Replan in the bar) it does the same as
+Auto-plan for just those tasks, planned or not: only they move, everything else stays put,
+and the new slots are a preview until you press **Move**.
 
 Not yet: re-planning by itself when you skip or move a session.
 
@@ -469,13 +467,9 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
-### v0.7.4 — 2026-12-01
-- More options before a deadline: suggested slots (and auto-plan's other slots) offer a
-  start every hour inside each free gap, as short marks at their start times.
-
-### v0.7.3 — 2026-12-01
-- Auto-plan preview: click a suggested session to see its other free slots and move it to
-  one; × leaves it out.
+### v0.7.5 — 2026-12-01
+- Back to v0.7.2's slot blocks (v0.7.3 and v0.7.4 undone), and Replan on one task now shows
+  all its free slots to pick from instead of a single suggestion.
 
 ### v0.7.2 — 2026-12-01
 - Picking a task on the Week page shows every free slot it fits in on the days shown (up
