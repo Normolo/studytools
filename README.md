@@ -413,6 +413,10 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.5.2 — 2026-12-01
+- Calendar events take their Google Calendar colour (the event's own, else its calendar's)
+  on the Week and Month views and beside each calendar in Settings. Sample events stay grey.
+
 ### v0.5.1 — 2026-12-01
 - Tasks page: selecting many has its own **Select** mode (square boxes, a click on a row
   selects it), and the done button is a round tick everywhere, so the two no longer look alike.

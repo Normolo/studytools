@@ -232,7 +232,7 @@ async function calendars(choice) {
       page = b.nextPageToken;
     }
     return out.map(c => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, primary: !!c.primary,
-                           selected: c.selected === true, timeZone: c.timeZone || null }));
+                           selected: c.selected === true, timeZone: c.timeZone || null, colour: hexColour(c.backgroundColor) }));
   });
   const ch = choice || {};
   return list.map(c => ({ ...c, shown: Object.prototype.hasOwnProperty.call(ch, c.id) ? ch[c.id] === true : c.selected || c.primary }));
@@ -259,13 +259,32 @@ function addDays(s, n) {
   return d.toISOString().slice(0, 10);
 }
 
+// Google sends colours as '#rrggbb'. Anything else is dropped, so nothing but a
+// colour ever reaches the page's styles.
+function hexColour(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null; }
+
+// Google's palette for events coloured one by one (`colorId`), cached for a day.
+async function eventPalette() {
+  try {
+    return await cached('colors', 24 * 3600 * 1000, async () => {
+      const b = await gget('/colors');
+      const out = {};
+      for (const [k, v] of Object.entries((b && b.event) || {})) { const c = hexColour(v && v.background); if (c) out[k] = c; }
+      return out;
+    });
+  } catch { return {}; }                                // no palette: events keep their calendar's colour
+}
+
 // One Google event as the Week page's pieces: one per day it touches, with
 // `start`/`end` in minutes on that day, or `allDay: true`. Cancelled events,
 // and ones you declined, give none.
-function eventPieces(ev, tz, calendarName, calendarId) {
+// `colour` is the calendar's; an event with its own colour (`colorId`) takes
+// that one from `palette`.
+function eventPieces(ev, tz, calendarName, calendarId, colour, palette) {
   if (!ev || ev.status === 'cancelled' || !ev.start || !ev.end) return [];
   if ((ev.attendees || []).some(a => a.self && a.responseStatus === 'declined')) return [];
-  const base = { title: ev.summary || '(No title)', calendar: calendarName, free: ev.transparency === 'transparent' };
+  const base = { title: ev.summary || '(No title)', calendar: calendarName, free: ev.transparency === 'transparent',
+                 colour: (ev.colorId && palette && palette[ev.colorId]) || colour || null };
   const id = `${calendarId}/${ev.id}`;
   const out = [];
   if (ev.start.date) {                                  // all day; Google's end date is the day after
@@ -301,6 +320,7 @@ async function events(from, days, choice) {
   // A day either side, so every time zone's days are covered; trimmed below.
   const timeMin = addDays(from, -1) + 'T00:00:00Z', timeMax = addDays(to, 2) + 'T00:00:00Z';
   const shown = cals.filter(c => c.shown);
+  const palette = await eventPalette();
   const lists = await Promise.all(shown.map(c => cached(`ev:${c.id}:${from}:${days}`, 60 * 1000, async () => {
     const items = [];
     let page = '';
@@ -316,7 +336,7 @@ async function events(from, days, choice) {
   })));
   const out = [];
   shown.forEach((c, i) => {
-    for (const ev of lists[i]) for (const p of eventPieces(ev, tz, c.name, c.id)) if (p.date >= from && p.date <= to) out.push(p);
+    for (const ev of lists[i]) for (const p of eventPieces(ev, tz, c.name, c.id, c.colour, palette)) if (p.date >= from && p.date <= to) out.push(p);
   });
   return { timeZone: tz, events: out, calendars: cals };
 }

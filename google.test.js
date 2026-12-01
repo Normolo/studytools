@@ -21,7 +21,7 @@ const fake = { challenge: null, refreshCalls: 0, refreshFails: false, revoked: [
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const EVENTS = {
   primary: [
-    { id: 'a', summary: 'Lecture', start: { dateTime: '2026-12-01T09:00:00+01:00' }, end: { dateTime: '2026-12-01T11:00:00+01:00' } },
+    { id: 'a', summary: 'Lecture', colorId: '11', start: { dateTime: '2026-12-01T09:00:00+01:00' }, end: { dateTime: '2026-12-01T11:00:00+01:00' } },
     { id: 'b', summary: 'Night shift', start: { dateTime: '2026-12-02T22:00:00+01:00' }, end: { dateTime: '2026-12-03T02:00:00+01:00' } },
     { id: 'c', summary: 'Holiday', start: { date: '2026-12-04' }, end: { date: '2026-12-06' } },
     { id: 'd', summary: 'Declined', start: { dateTime: '2026-12-01T12:00:00+01:00' }, end: { dateTime: '2026-12-01T13:00:00+01:00' },
@@ -62,11 +62,12 @@ const fakeServer = http.createServer((req, res) => {
     if (u.pathname.startsWith('/tasks/v1')) return fakeTasks(req, u, body, json, res);
     if (u.pathname === '/calendar/v3/users/me/calendarList') {
       return json(200, { items: [
-        { id: 'primary', summary: 'beva@example.com', primary: true, selected: true, timeZone: 'Europe/Malta' },
-        { id: 'team@group', summary: 'Team', selected: true },
+        { id: 'primary', summary: 'beva@example.com', primary: true, selected: true, timeZone: 'Europe/Malta', backgroundColor: '#9FE1E7' },
+        { id: 'team@group', summary: 'Team', selected: true, backgroundColor: 'red; background: url(x)' },
         { id: 'birthdays', summary: 'Birthdays', selected: false },
       ] });
     }
+    if (u.pathname === '/calendar/v3/colors') return json(200, { event: { 11: { background: '#dc2127' }, 5: { background: 'nope' } } });
     const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(u.pathname);
     if (m) {
       assert.strictEqual(u.searchParams.get('singleEvents'), 'true');
@@ -194,6 +195,10 @@ test('calendar: real events as day pieces in your time zone', async () => {
   assert.deepStrictEqual(by('Focus (free)'), [['2026-12-01', 960, 1020, false]]);
   assert.strictEqual(c.events.find(e => e.title === 'Focus (free)').free, true);
   assert.strictEqual(c.events.find(e => e.title === 'Team call').calendar, 'Team');
+  // Colours: the event's own one, else its calendar's; anything not a #rrggbb colour is dropped.
+  assert.strictEqual(c.events.find(e => e.title === 'Lecture').colour, '#dc2127');
+  assert.strictEqual(c.events.find(e => e.title === 'Holiday').colour, '#9fe1e7');
+  assert.strictEqual(c.events.find(e => e.title === 'Team call').colour, null);
 });
 
 test('calendar: a calendar unticked in Settings is left out', async () => {

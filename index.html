@@ -301,11 +301,14 @@
     overflow: hidden; line-height: 1.3; user-select: none; }
   .item .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item .w { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .ev { background: var(--ds-offline-bg); color: var(--muted); border-left: 3px solid var(--ds-faint); }
+  /* Calendar events: --ec is the colour Google Calendar gives the event or its calendar (data, set
+     per event); without one (the samples) they stay grey. Lighter than tasks, so tasks still stand out. */
+  .ev { background: color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)); color: var(--muted);
+    border-left: 3px solid var(--ec, var(--ds-faint)); }
   .ev .t { font-weight: 500; color: var(--text); }
-  .ev.free { background: transparent; border: 1px dashed var(--ds-border); border-left: 3px solid var(--ds-faint); }
-  .ad-chip { font-size: 11px; color: var(--muted); background: var(--ds-offline-bg); border-radius: var(--ds-radius-xs);
-    padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev.free { background: transparent; border: 1px dashed var(--ds-border); border-left: 3px solid var(--ec, var(--ds-faint)); }
+  .ad-chip { font-size: 11px; color: var(--text); background: color-mix(in srgb, var(--ec, var(--ds-faint)) 22%, var(--ds-offline-bg));
+    border-left: 3px solid var(--ec, var(--ds-faint)); border-radius: var(--ds-radius-xs); padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .task { background: color-mix(in srgb, var(--c) 24%, var(--card)); border-left: 3px solid var(--c); cursor: grab;
     touch-action: none; transition: box-shadow var(--ds-ease); display: flex; gap: 6px; align-items: flex-start; }
   .task .body { min-width: 0; flex: 1; }
@@ -375,7 +378,8 @@
   .mc .mfree { font-size: 11px; color: var(--ds-faint); margin-left: auto; font-variant-numeric: tabular-nums; }
   .mi { font-size: 11px; line-height: 1.35; padding: 1px 5px; border-radius: var(--ds-radius-xs); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; text-align: left; border: none; width: 100%; font-variant-numeric: tabular-nums; }
-  .mi.ev { background: var(--ds-offline-bg); color: var(--muted); border-left: 2px solid var(--ds-faint); }
+  .mi.ev { background: color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)); color: var(--muted);
+    border-left: 2px solid var(--ec, var(--ds-faint)); }
   .mi.ev.free { background: transparent; }
   .mi.due { background: var(--ds-bad-bg); color: var(--red); }
   .mi.tk { background: color-mix(in srgb, var(--c) 24%, var(--card)); color: var(--text); border-left: 2px solid var(--c); cursor: grab; touch-action: none; }
@@ -445,6 +449,7 @@
   .g-cals label { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
   .g-cals input { width: auto; margin: 0; }
   .g-cals .muted { font-size: 12px; }
+  .g-cals .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ec, var(--ds-faint)); flex: none; }
   .copy { font-family: var(--ds-font-mono); font-size: 12px; background: var(--ds-surface); border-radius: var(--ds-radius-xs);
     padding: 2px 6px; word-break: break-all; user-select: all; }
   dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
@@ -1066,7 +1071,7 @@ function renderWeek() {
     load.append(lb, ls);
     const chips = el('div', 'chips');
     for (const e of dayEvents.filter(e => e.allDay)) {
-      const c = el('div', 'ad-chip', e.title); c.title = `${e.title} (${e.calendar}, all day)`; chips.append(c);
+      const c = el('div', 'ad-chip', e.title); c.title = `${e.title} (${e.calendar}, all day)`; evColour(c, e); chips.append(c);
     }
     for (const t of data.tasks.filter(t => t.due === d && !t.done)) {
       const c = el('button', 'due-chip', '⚑ ' + t.title); c.title = 'Due: ' + t.title;
@@ -1090,6 +1095,7 @@ function renderWeek() {
       let n;
       if (it.kind === 'ev') {
         n = el('div', 'item ev' + (it.e.free ? ' free' : '')); n.title = `${it.e.title} (${it.e.calendar}${it.e.free ? ', shown as free' : ''})`;
+        evColour(n, it.e);
         n.append(el('div', 't', it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}`));
       } else n = taskNode(it.t);
       place(n, it); col.append(n);
@@ -1151,7 +1157,7 @@ function renderMonth(days, events, today) {
     cell.append(top);
     // All day, due today, then tasks and events by time.
     const items = [];
-    for (const e of dayEvents.filter(e => e.allDay)) items.push(() => { const n = el('div', 'mi ev', e.title); n.title = `${e.title} (${e.calendar}, all day)`; return n; });
+    for (const e of dayEvents.filter(e => e.allDay)) items.push(() => { const n = el('div', 'mi ev', e.title); n.title = `${e.title} (${e.calendar}, all day)`; evColour(n, e); return n; });
     for (const t of data.tasks.filter(t => t.due === d && !t.done)) items.push(() => {
       const n = el('button', 'mi due', '⚑ ' + t.title); n.title = 'Due: ' + t.title; n.onclick = () => openTask(t.id); return n; });
     const timed = [
@@ -1177,8 +1183,11 @@ function monthTask(t) {
   n.addEventListener('pointerdown', e => monthDragStart(e, t.id, n));
   return n;
 }
+// An event's own Google colour (checked to be '#rrggbb' on the server too).
+function evColour(node, e) { if (e.colour && /^#[0-9a-f]{6}$/i.test(e.colour)) node.style.setProperty('--ec', e.colour); }
 function monthEvent(e) {
   const n = el('div', 'mi ev' + (e.free ? ' free' : ''));
+  evColour(n, e);
   n.append(el('span', 'tm', P.fmtTime(e.start)), document.createTextNode(e.title));
   n.title = `${e.title}, ${P.fmtTime(e.start)} to ${P.fmtTime(e.end)} (${e.calendar})`;
   return n;
@@ -1828,7 +1837,8 @@ function renderGoogle() {
   for (const c of g.calendars || []) {
     const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = c.shown;
     cb.onchange = () => setCalendarShown(c.id, cb.checked);
-    lab.append(cb, el('span', '', c.name));
+    const dot = el('span', 'dot'); evColour(dot, c);
+    lab.append(cb, dot, el('span', '', c.name));
     if (c.primary) lab.append(el('span', 'muted', 'main calendar'));
     list.append(lab);
   }
