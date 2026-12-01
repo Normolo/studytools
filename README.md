@@ -386,6 +386,7 @@ them in Google, and keeps nothing of its own.
 | PUT, DELETE | `/api/reminders/:id` | Change (`title`, `notes`, `date`, `done`) or delete a reminder, in Google |
 | POST | `/api/google/disconnect` | Forget the sign-in here and revoke it at Google |
 | POST | `/api/tasks` | Add a task: `title`, `notes`, `subject`, `due`, `date` (the planned day), `start` (minutes after midnight), `minutes` (length) |
+| POST | `/api/tasks/bulk` | Many at once, all or nothing: `{update: [{id, patch}], delete: [id]}` → `{updated, deleted}` |
 | PUT | `/api/tasks/:id` | Change any of those fields, or `done` |
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
@@ -411,6 +412,16 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.5.0 — 2026-12-01
+- Month view: the Week page has a Week / Month switch. The month shows each day's events,
+  tasks, due dates and free hours; drag tasks between days (they keep their time) or from
+  *To slot in*; click a day to open its week.
+- Bulk editing on the Tasks page: tick several tasks (Shift-click for a range, or *Select
+  all* per group), then set subject, length, due date or planned day, mark done or not,
+  unplan or delete them all at once. One Undo puts them all back.
+- A done task still takes up its time: marking it done no longer turns its slot into free
+  time, and it still counts as study planned.
 
 ### v0.4.0 — 2026-12-01
 - Google Tasks: pick a study list and a reminders list in Settings. Study tasks sync both

@@ -126,3 +126,21 @@ test('calendar: sample events for the days asked', async () => {
   assert.ok(r.events.length > 0 && r.events.every(e => e.date >= '2026-12-01' && e.date <= '2026-12-03'));
   assert.strictEqual((await fetch(base + '/api/calendar?from=soon')).status, 400);
 });
+
+test('bulk: change many tasks at once, all or nothing, and delete many', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const s = (await j('POST', '/api/subjects', { name: 'Signals' })).body;
+  const a = (await j('POST', '/api/tasks', { title: 'Signals PP 2018' })).body;
+  const b = (await j('POST', '/api/tasks', { title: 'Signals PP 2019', date: '2026-12-02', start: 600 })).body;
+  let r = await j('POST', '/api/tasks/bulk', { update: [{ id: a.id, patch: { subject: s.id, minutes: 120 } }, { id: b.id, patch: { subject: s.id, minutes: 120 } }] });
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(r.body.updated.map(t => [t.subject, t.minutes, t.start]), [[s.id, 120, null], [s.id, 120, 600]]);
+  r = await j('POST', '/api/tasks/bulk', { update: [{ id: a.id, patch: { minutes: 30 } }, { id: b.id, patch: { minutes: 3 } }] });
+  assert.strictEqual(r.status, 400);
+  let d = (await j('GET', '/api/data')).body;
+  assert.strictEqual(d.tasks.find(t => t.id === a.id).minutes, 120, 'nothing saved when one is wrong');
+  r = await j('POST', '/api/tasks/bulk', { delete: [a.id, b.id] });
+  assert.strictEqual(r.body.deleted.length, 2);
+  d = (await j('GET', '/api/data')).body;
+  assert.ok(!d.tasks.some(t => t.id === a.id || t.id === b.id));
+});

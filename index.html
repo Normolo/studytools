@@ -351,6 +351,43 @@
   .ghost { position: fixed; z-index: 50; pointer-events: none; padding: 6px 10px; border-radius: var(--ds-radius-sm); font-size: 12px;
     font-weight: 600; background: color-mix(in srgb, var(--c) 30%, var(--card)); border-left: 3px solid var(--c);
     box-shadow: 0 6px 18px color-mix(in srgb, var(--ds-bg) 70%, transparent); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Week / Month switch */
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-left: 6px; }
+  .seg button { background: none; border: none; color: var(--muted); padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--card); color: var(--text); font-weight: 600; }
+  /* Month view */
+  .month { background: var(--card); border-radius: var(--radius); overflow: hidden; display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: auto; }
+  .month .mh { font-size: 12px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--border); }
+  .mc { min-height: 118px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); padding: 4px 4px 6px;
+    display: flex; flex-direction: column; gap: 2px; min-width: 0; transition: background var(--ds-ease); }
+  .mc:nth-child(7n + 1) { border-left: none; }
+  .mc.out { background: color-mix(in srgb, var(--ds-bg) 35%, transparent); }
+  .mc.out .mn { color: var(--ds-faint); }
+  .mc.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .mc.target { background: var(--ds-accent-tint); box-shadow: inset 0 0 0 2px var(--accent); }
+  .mc .mtop { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 2px; }
+  .mc .mn { font-size: 13px; font-weight: 600; background: none; border: none; color: var(--text); cursor: pointer; padding: 1px 4px;
+    border-radius: var(--ds-radius-xs); font-variant-numeric: tabular-nums; }
+  .mc .mn:hover { background: var(--ds-surface); }
+  .mc.today .mn { background: var(--accent); color: var(--on-accent); }
+  .mc .mfree { font-size: 11px; color: var(--ds-faint); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .mi { font-size: 11px; line-height: 1.35; padding: 1px 5px; border-radius: var(--ds-radius-xs); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; text-align: left; border: none; width: 100%; font-variant-numeric: tabular-nums; }
+  .mi.ev { background: var(--ds-offline-bg); color: var(--muted); border-left: 2px solid var(--ds-faint); }
+  .mi.ev.free { background: transparent; }
+  .mi.due { background: var(--ds-bad-bg); color: var(--red); }
+  .mi.tk { background: color-mix(in srgb, var(--c) 24%, var(--card)); color: var(--text); border-left: 2px solid var(--c); cursor: grab; touch-action: none; }
+  .mi.tk.done { opacity: .5; text-decoration: line-through; }
+  .mi.tk.lifted { opacity: .35; }
+  .mi .tm { color: var(--muted); margin-right: 4px; }
+  .mi.more { background: none; color: var(--accent); cursor: pointer; padding-left: 5px; }
+  @media (max-width: 720px) {
+    .mc { min-height: 84px; padding: 2px; }
+    .mi { font-size: 11px; padding: 0 3px; }
+    .mi .tm, .mc .mfree { display: none; }
+  }
   body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; }
   body.is-resizing, body.is-resizing * { cursor: ns-resize !important; user-select: none; }
 
@@ -371,9 +408,21 @@
   .group-title.late { color: var(--red); }
   .row .tt .notes { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: pre-line;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .row.done .tt > div:first-child { text-decoration: line-through; color: var(--muted); }
   .fold { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; padding: 14px 4px 4px; font-weight: 600; }
   .sync-line { font-size: 12px; color: var(--muted); }
+  /* Bulk editing on the Tasks page */
+  .row .pick { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; opacity: 0;
+    transition: opacity var(--ds-ease); }
+  .row:hover .pick, .row .pick:focus-visible, .picking .row .pick { opacity: 1; }
+  @media (hover: none) { .row .pick { opacity: .6; } }
+  .row.picked { background: var(--ds-accent-tint); border-radius: var(--ds-radius-sm); }
+  .group-title .all { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; margin-left: 8px; font-weight: 500; }
+  .bulk { position: sticky; top: calc(var(--ds-nav-height) + 8px); z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    background: var(--ds-surface); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; font-size: 13px;
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--ds-bg) 60%, transparent); }
+  .bulk b { font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .bulk select, .bulk input { width: auto; font-size: 13px; padding: 4px 8px; }
+  .bulk label { color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .empty { color: var(--muted); font-size: 13px; padding: 10px 4px; }
   .swatches { display: flex; gap: 6px; }
   .swatch { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 2px solid transparent; cursor: pointer; padding: 0; }
@@ -485,8 +534,10 @@
     <button class="btn" onclick="moveView(-1)" title="Previous" aria-label="Previous">‹</button>
     <button class="btn" onclick="goToday()">Today</button>
     <button class="btn" onclick="moveView(1)" title="Next" aria-label="Next">›</button>
+    <div class="seg" role="group" aria-label="View">
+      <button id="mode-week" onclick="setMode('week')">Week</button><button id="mode-month" onclick="setMode('month')">Month</button></div>
     <span class="grow"></span>
-    <span class="sub legend">Drag tasks to plan them, drag an edge to change the time, or drag on an empty spot to add one. Esc cancels.</span>
+    <span class="sub legend" id="week-legend"></span>
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button>
   </div>
   <div class="wk">
@@ -502,6 +553,7 @@
       <div class="cal-head" id="cal-head"></div>
       <div class="cal-scroll" id="cal-scroll"><div class="cal-body" id="cal-body"></div></div>
     </div>
+    <div class="month" id="month" hidden></div>
   </div>
 </div>
 
@@ -509,6 +561,7 @@
 <div id="panel-tasks" class="panel">
   <div class="toolbar"><h2>Tasks</h2><span class="sub" id="tasks-sub"></span><span class="grow"></span>
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button></div>
+  <div class="bulk" id="bulk-bar" hidden></div>
   <div class="card" id="tasks-list"></div>
 </div>
 
@@ -621,7 +674,11 @@ const P = window.Planner;
 let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [] };
 let cal = { key: '', demo: true, events: [] };
 let google = null;                    // what /api/google says: connected, email, calendars ...
-let view = { anchor: null };          // first day shown on the Week page
+// The Week page: `mode` week or month; `anchor` is the first day of a week
+// view, `month` the first day of the month shown.
+let view = { anchor: null, mode: (() => { try { return localStorage.getItem('studytools.view') === 'month' ? 'month' : 'week'; } catch { return 'week'; } })(),
+             month: null };
+let mdrag = null;                     // a drag on the Month view, if any
 let selectedId = null;
 let drag = null;                      // the drag in progress, if any
 let reloadWanted = false;             // a change arrived mid-drag: reload after it
@@ -638,6 +695,7 @@ function nowMin() { const d = new Date(); return d.getHours() * 60 + d.getMinute
 function asDate(s) { return new Date(s + 'T12:00:00'); }
 const fmtDN   = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const fmtDM   = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const fmtMonth = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const fmtLong = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtShortDay = s => fmtDN.format(asDate(s)) + ' ' + asDate(s).getDate();
 function subjectOf(t) { return data.subjects.find(s => s.id === t.subject) || null; }
@@ -702,7 +760,7 @@ async function load() {
 
 async function loadCalendar(force) {
   const days = visibleDays().length;
-  const from = view.anchor;
+  const from = visibleDays()[0];
   const key = from + '/' + days + '/' + data.settings.sampleCalendar + '/' + data.settings.weekStartsOn + '/' +
     JSON.stringify(data.settings.calendarChoice || {});
   if (!force && key === cal.key) return;
@@ -748,6 +806,14 @@ async function undo() {
     } else if (u.kind === 'delete') {
       const { id, createdAt, updatedAt, ...fields } = u.task;
       data.tasks.push(await api('POST', '/api/tasks', fields));
+    } else if (u.kind === 'bulk') {
+      const r = await api('POST', '/api/tasks/bulk', { update: u.update });
+      for (const nt of r.updated) Object.assign(taskById(nt.id) || {}, nt);
+    } else if (u.kind === 'bulk-delete') {
+      for (const t of u.tasks) {
+        const { id, createdAt, updatedAt, gid, glist, gsynced, gDateIsDue, ...fields } = t;
+        data.tasks.push(await api('POST', '/api/tasks', fields));
+      }
     } else if (u.kind === 'create') {
       await api('DELETE', '/api/tasks/' + u.id);
       data.tasks = data.tasks.filter(t => t.id !== u.id);
@@ -842,12 +908,46 @@ function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % THEME
 const narrow = window.matchMedia('(max-width: 720px)');
 function dayCount() { return narrow.matches ? 3 : 7; }
 function defaultAnchor() { return dayCount() === 7 ? P.weekStart(todayStr(), data.settings.weekStartsOn) : todayStr(); }
+const monthOf = d => d.slice(0, 8) + '01';
+function addMonths(m, n) {
+  const [y, mo] = m.split('-').map(Number);
+  const d = new Date(Date.UTC(y, mo - 1 + n, 1));
+  return d.toISOString().slice(0, 10);
+}
 function visibleDays() {
+  if (view.mode === 'month') {
+    if (!view.month) view.month = monthOf(todayStr());
+    const start = P.weekStart(view.month, data.settings.weekStartsOn);
+    const next = addMonths(view.month, 1);
+    const weeks = Math.ceil(P.daysBetween(start, next) / 7);
+    return Array.from({ length: weeks * 7 }, (_, i) => P.addDays(start, i));
+  }
   if (!view.anchor) view.anchor = defaultAnchor();
   return Array.from({ length: dayCount() }, (_, i) => P.addDays(view.anchor, i));
 }
-function moveView(dir) { view.anchor = P.addDays(visibleDays()[0], dir * dayCount()); renderWeek(); loadCalendar(); }
-function goToday() { view.anchor = defaultAnchor(); renderWeek(); loadCalendar(); scrollToWork(); }
+function moveView(dir) {
+  if (view.mode === 'month') { visibleDays(); view.month = addMonths(view.month, dir); }
+  else view.anchor = P.addDays(visibleDays()[0], dir * dayCount());
+  renderWeek(); loadCalendar();
+}
+function goToday() {
+  view.anchor = defaultAnchor(); view.month = monthOf(todayStr());
+  renderWeek(); loadCalendar(); if (view.mode === 'week') scrollToWork();
+}
+function setMode(mode, date) {
+  view.mode = mode;
+  try { localStorage.setItem('studytools.view', mode); } catch { /* private window */ }
+  if (date) {
+    if (mode === 'week') view.anchor = dayCount() === 7 ? P.weekStart(date, data.settings.weekStartsOn) : date;
+    else view.month = monthOf(date);
+  } else if (mode === 'month') {
+    // The month of the week being looked at (its middle day, as a week can span two months).
+    const mid = view.anchor ? P.addDays(view.anchor, Math.floor(dayCount() / 2)) : todayStr();
+    view.month = monthOf(view.anchor && view.anchor <= todayStr() && todayStr() < P.addDays(view.anchor, dayCount()) ? todayStr() : mid);
+  }
+  renderWeek(); loadCalendar();
+  if (mode === 'week') scrollToWork();
+}
 narrow.addEventListener('change', () => { view.anchor = null; renderWeek(); loadCalendar(); });
 
 function hourPx() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour')) || 48; }
@@ -912,11 +1012,16 @@ function taskNode(t) {
 }
 
 function renderWeek() {
-  if (!$('panel-week').classList.contains('active') || drag) return;
+  if (!$('panel-week').classList.contains('active') || drag || mdrag) return;
   const days = visibleDays();
   const today = todayStr();
   const first = days[0], last = days[days.length - 1];
-  $('week-title').textContent = days.length === 7
+  const monthMode = view.mode === 'month';
+  $('cal').hidden = monthMode; $('month').hidden = !monthMode;
+  $('mode-week').classList.toggle('on', !monthMode); $('mode-month').classList.toggle('on', monthMode);
+  $('week-legend').textContent = monthMode ? 'Drag tasks between days or from To slot in. Click a day to see its week.'
+    : 'Drag tasks to plan them, drag an edge to change the time, or drag on an empty spot to add one. Esc cancels.';
+  $('week-title').textContent = monthMode ? fmtMonth.format(asDate(view.month)) : days.length === 7
     ? `Week of ${fmtDM.format(asDate(first))}` : `${fmtDM.format(asDate(first))} to ${fmtDM.format(asDate(last))}`;
   $('cal').style.setProperty('--days', days.length);
   const events = cal.key.startsWith(first + '/' + days.length + '/') ? cal.events : [];
@@ -929,6 +1034,7 @@ function renderWeek() {
     note.textContent = "Grey blocks are sample events. Your Google Calendar appears here once it's connected.";
     note.hidden = !(cal.demo && events.length);
   }
+  if (monthMode) return renderMonth(days, events, today);
   const sel = selectedId && taskById(selectedId);
 
   // Head: day names, how full each day is, due dates and tasks without a time.
@@ -947,7 +1053,7 @@ function renderWeek() {
     const top = el('div'); top.append(el('span', 'dn', fmtDN.format(asDate(d))), el('span', 'dd', String(asDate(d).getDate())));
     const dayEvents = events.filter(e => e.date === d);
     const busy = P.busyOn(d, dayEvents, []).reduce((s, [a, b]) => s + inWin(a, b), 0);
-    const study = data.tasks.filter(t => t.date === d && t.start !== null && !t.done).reduce((s, t) => s + inWin(t.start, t.start + t.minutes), 0);
+    const study = data.tasks.filter(t => t.date === d && t.start !== null).reduce((s, t) => s + inWin(t.start, t.start + t.minutes), 0);
     const free = P.freeOn(d, dayEvents, data.tasks).reduce((s, [a, b]) => s + b - a, 0);
     busyTot += busy; studyTot += study; freeTot += free;
     const load = el('div', 'load'); load.title = 'Busy, study and free time, 8:00 to 22:00';
@@ -1011,7 +1117,135 @@ function renderWeek() {
     }
   }
 
-  // Side: tray, selected task, totals.
+  renderSide(days.length === 7 ? 'This week' : 'These days', busyTot, studyTot, freeTot);
+}
+
+// ── Month view ──────────────────────────────────────────────
+function renderMonth(days, events, today) {
+  const box = $('month'); box.innerHTML = '';
+  for (let i = 0; i < 7; i++) box.append(el('div', 'mh', fmtDN.format(asDate(days[i]))));
+  const inMonth = d => monthOf(d) === view.month;
+  const max = narrow.matches ? 3 : 5;
+  let busyTot = 0, studyTot = 0, freeTot = 0;
+  const win = P.DAY_END - P.DAY_START;
+  const inWin = (a, b) => Math.max(0, Math.min(b, P.DAY_END) - Math.max(a, P.DAY_START));
+  for (const d of days) {
+    const cell = el('div', 'mc' + (inMonth(d) ? '' : ' out') + (d === today ? ' today' : ''));
+    cell.dataset.date = d;
+    const dayEvents = events.filter(e => e.date === d);
+    const free = P.freeOn(d, dayEvents, data.tasks).reduce((s, [a, b]) => s + b - a, 0);
+    if (inMonth(d)) {
+      busyTot += P.busyOn(d, dayEvents, []).reduce((s, [a, b]) => s + inWin(a, b), 0);
+      studyTot += data.tasks.filter(t => t.date === d && t.start !== null).reduce((s, t) => s + inWin(t.start, t.start + t.minutes), 0);
+      freeTot += free;
+    }
+    const top = el('div', 'mtop');
+    const num = el('button', 'mn', String(asDate(d).getDate()));
+    num.title = 'Show this week'; num.onclick = () => setMode('week', d);
+    const fr = el('span', 'mfree', hours(free) + ' free'); fr.title = 'Free time, 8:00 to 22:00';
+    top.append(num, fr);
+    cell.append(top);
+    // All day, due today, then tasks and events by time.
+    const items = [];
+    for (const e of dayEvents.filter(e => e.allDay)) items.push(() => { const n = el('div', 'mi ev', e.title); n.title = `${e.title} (${e.calendar}, all day)`; return n; });
+    for (const t of data.tasks.filter(t => t.due === d && !t.done)) items.push(() => {
+      const n = el('button', 'mi due', '⚑ ' + t.title); n.title = 'Due: ' + t.title; n.onclick = () => openTask(t.id); return n; });
+    const timed = [
+      ...data.tasks.filter(t => t.date === d).map(t => ({ at: t.start === null ? -1 : t.start, t })),
+      ...dayEvents.filter(e => !e.allDay).map(e => ({ at: e.start, e })),
+    ].sort((a, b) => a.at - b.at);
+    for (const x of timed) items.push(() => x.t ? monthTask(x.t) : monthEvent(x.e));
+    const shown = items.length > max ? max - 1 : items.length;
+    for (const mk of items.slice(0, shown)) cell.append(mk());
+    if (items.length > shown) {
+      const more = el('button', 'mi more', `+${items.length - shown}${narrow.matches ? '' : ' more'}`);
+      more.onclick = () => setMode('week', d); cell.append(more);
+    }
+    box.append(cell);
+  }
+  renderSide('This month', busyTot, studyTot, freeTot);
+}
+function monthTask(t) {
+  const n = el('button', `mi tk ${colourClass(t)}${t.done ? ' done' : ''}`);
+  if (t.start !== null) n.append(el('span', 'tm', P.fmtTime(t.start)));
+  n.append(document.createTextNode(t.title));
+  n.title = `${t.title}${t.start !== null ? ', ' + P.fmtTime(t.start) + ' to ' + P.fmtTime(t.start + t.minutes) : ', no time yet'}`;
+  n.addEventListener('pointerdown', e => monthDragStart(e, t.id, n));
+  return n;
+}
+function monthEvent(e) {
+  const n = el('div', 'mi ev' + (e.free ? ' free' : ''));
+  n.append(el('span', 'tm', P.fmtTime(e.start)), document.createTextNode(e.title));
+  n.title = `${e.title}, ${P.fmtTime(e.start)} to ${P.fmtTime(e.end)} (${e.calendar})`;
+  return n;
+}
+
+// Dragging on the Month view: a task to another day keeps its time; one from
+// To slot in lands on that day without a time; onto To slot in unplans it.
+function monthDragStart(e, id, node) {
+  if (e.button !== 0 || mdrag || drag) return;
+  e.preventDefault();
+  mdrag = { id, node, x0: e.clientX, y0: e.clientY, pointerId: e.pointerId, started: false, cell: null, overTray: false };
+  window.addEventListener('pointermove', monthDragMove);
+  window.addEventListener('pointerup', monthDragEnd);
+  window.addEventListener('pointercancel', monthDragCancel);
+}
+function monthDragMove(e) {
+  const m = mdrag;
+  if (!m || e.pointerId !== m.pointerId) return;
+  if (!m.started) {
+    if (Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 4) return;
+    m.started = true;
+    const t = taskById(m.id);
+    m.ghost = el('div', 'ghost ' + colourClass(t), t.title);
+    document.body.append(m.ghost);
+    m.node.classList.add('lifted');
+    document.body.classList.add('is-dragging');
+  }
+  m.ghost.style.left = e.clientX + 12 + 'px'; m.ghost.style.top = e.clientY + 10 + 'px';
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const cell = under && under.closest('#month .mc');
+  const t = taskById(m.id);
+  m.overTray = !!(under && under.closest('#tray'));
+  $('tray').classList.toggle('drop', m.overTray && !!t.date);
+  if (cell !== m.cell) {
+    if (m.cell) m.cell.classList.remove('target');
+    m.cell = cell;
+    if (cell) cell.classList.add('target');
+    m.ghost.textContent = cell ? `${t.title} · ${fmtShortDay(cell.dataset.date)}${t.start !== null && t.date ? ', ' + P.fmtTime(t.start) : ''}` : t.title;
+  }
+}
+function monthDragStop() {
+  const m = mdrag;
+  window.removeEventListener('pointermove', monthDragMove);
+  window.removeEventListener('pointerup', monthDragEnd);
+  window.removeEventListener('pointercancel', monthDragCancel);
+  document.body.classList.remove('is-dragging');
+  $('tray').classList.remove('drop');
+  if (m.ghost) m.ghost.remove();
+  if (m.cell) m.cell.classList.remove('target');
+  m.node.classList.remove('lifted');
+  mdrag = null;
+  return m;
+}
+function monthDragCancel(e) { if (mdrag && e.pointerId === mdrag.pointerId) { monthDragStop(); render(); } }
+function monthDragEnd(e) {
+  if (!mdrag || e.pointerId !== mdrag.pointerId) return;
+  const m = monthDragStop();
+  const t = taskById(m.id);
+  if (!t) return render();
+  if (!m.started) { if (m.node.classList.contains('tray-item')) select(t.id); else openTask(t.id); return; }
+  if (m.overTray) { if (t.date) updateTask(t.id, { date: null }, 'Moved back to "To slot in"'); else render(); }
+  else if (m.cell && m.cell.dataset.date !== t.date) {
+    const d = m.cell.dataset.date;
+    updateTask(t.id, t.date ? { date: d } : { date: d, start: null }, `${t.date ? 'Moved to' : 'Planned for'} ${fmtShortDay(d)}`);
+  } else render();
+  if (reloadWanted) { reloadWanted = false; load(); }
+}
+
+// The Week and Month pages' side: tray, selected task, totals.
+function renderSide(title, busyTot, studyTot, freeTot) {
+  const today = todayStr();
   const tray = $('tray-list'); tray.innerHTML = '';
   const waiting = data.tasks.filter(t => !t.done && !t.date)
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
@@ -1022,13 +1256,13 @@ function renderWeek() {
     const due = el('span', t.due && P.daysBetween(today, t.due) <= 2 ? 'bad' : '', t.due ? dueText(t) : 'No due date');
     meta.append(el('span', 'pill ' + colourClass(t), P.fmtLength(t.minutes)), due);
     b.append(el('div', 'tt', t.title), meta);
-    b.addEventListener('pointerdown', e => startDrag(e, t.id, 'new', b));
+    b.addEventListener('pointerdown', e => view.mode === 'month' ? monthDragStart(e, t.id, b) : startDrag(e, t.id, 'new', b));
     b.addEventListener('dblclick', () => openTask(t.id));
     tray.append(b);
   }
   renderSelected();
   const toSlot = waiting.reduce((s, t) => s + t.minutes, 0);
-  $('totals-title').textContent = days.length === 7 ? 'This week' : 'These days';
+  $('totals-title').textContent = title;
   const facts = $('totals'); facts.innerHTML = '';
   for (const [k, v, c] of [['Busy, 8:00 to 22:00', busyTot], ['Study planned', studyTot, 'var(--accent)'],
                            ['Still to slot in', toSlot, toSlot ? 'var(--warn)' : ''], ['Free', freeTot, 'var(--green)']]) {
@@ -1271,8 +1505,10 @@ function onDragEnd(e) {
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select, dialog')) return;
   if (e.key === 'Escape' && drag) { endDragCommon(); render(); return; }   // cancel a drag, like Notion
+  if (e.key === 'Escape' && mdrag) { monthDragStop(); render(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
   if (e.key === 'Escape' && selectedId) select(null);
+  if (e.key === 'Escape' && picked.size && $('panel-tasks').classList.contains('active')) { picked.clear(); renderTasks(); }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) deleteTask(selectedId);
   if ($('panel-week').classList.contains('active')) {
     if (e.key === 'ArrowLeft') moveView(-1);
@@ -1339,8 +1575,15 @@ function splitFromDlg() { const id = dlgId; closeDlg(); splitTask(id); }
 // ═══════════════════════════════════════════════════════════
 //  Today, Tasks, Subjects, Settings
 // ═══════════════════════════════════════════════════════════
-function taskRow(t, when) {
-  const r = el('div', 'row ' + colourClass(t) + (t.done ? ' done' : ''));
+function taskRow(t, when, pickable) {
+  const r = el('div', 'row ' + colourClass(t) + (t.done ? ' done' : '') + (pickable && picked.has(t.id) ? ' picked' : ''));
+  if (pickable) {
+    const pk = el('input', 'pick'); pk.type = 'checkbox'; pk.checked = picked.has(t.id);
+    pk.title = 'Select for editing many at once (Shift-click selects a range)';
+    pk.setAttribute('aria-label', 'Select ' + t.title);
+    pk.onclick = e => pickTask(t.id, pk.checked, e.shiftKey);
+    r.append(pk);
+  }
   const c = el('button', 'check' + (t.done ? ' on' : ''), t.done ? '✓' : '');
   c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Mark done');
   c.onclick = () => toggleDone(t.id);
@@ -1391,11 +1634,98 @@ function renderTasks() {
     ['Done', data.tasks.filter(t => t.done), whenText],
   ];
   $('tasks-sub').textContent = `${data.tasks.filter(t => !t.done).length} open`;
+  for (const id of [...picked]) if (!taskById(id)) picked.delete(id);
+  box.classList.toggle('picking', picked.size > 0);
+  pickOrder = [];
   for (const [title, ts, when] of groups) {
-    box.append(el('div', 'group-title', title));
+    const gt = el('div', 'group-title', title);
+    if (ts.length) {
+      const all = ts.every(t => picked.has(t.id));
+      const b = el('button', 'all', all ? 'Clear these' : 'Select all');
+      b.onclick = () => { for (const t of ts) all ? picked.delete(t.id) : picked.add(t.id); renderTasks(); };
+      gt.append(b);
+    }
+    box.append(gt);
     if (!ts.length) box.append(el('div', 'empty', 'None.'));
-    for (const t of ts) box.append(taskRow(t, when(t)));
+    for (const t of ts) { pickOrder.push(t.id); box.append(taskRow(t, when(t), true)); }
   }
+  renderBulkBar();
+}
+
+// ── Bulk editing: tick several tasks, then change them all at once ──
+const picked = new Set();
+let pickOrder = [], lastPicked = null;
+function pickTask(id, on, range) {
+  if (range && lastPicked && pickOrder.includes(lastPicked)) {
+    const [a, b] = [pickOrder.indexOf(lastPicked), pickOrder.indexOf(id)].sort((x, y) => x - y);
+    for (const x of pickOrder.slice(a, b + 1)) on ? picked.add(x) : picked.delete(x);
+  } else on ? picked.add(id) : picked.delete(id);
+  lastPicked = id;
+  renderTasks();
+}
+function renderBulkBar() {
+  const bar = $('bulk-bar');
+  bar.hidden = !picked.size;
+  if (!picked.size) return;
+  bar.innerHTML = '';
+  bar.append(el('b', '', `${picked.size} selected`));
+  const sel = (label, options, onPick) => {
+    const s = el('select'); s.setAttribute('aria-label', label);
+    s.append(new Option(label, ''));
+    for (const [text, value] of options) s.append(new Option(text, value));
+    s.onchange = () => { if (s.value !== '') onPick(s.value); };
+    bar.append(s);
+  };
+  sel('Subject…', [['No subject', '-'], ...data.subjects.map(x => [x.name, x.id])],
+    v => bulkUpdate(() => ({ subject: v === '-' ? null : v }), v === '-' ? 'Subject removed' : 'Subject set'));
+  sel('Length…', LENGTHS.map(m => [P.fmtLength(m), String(m)]), v => bulkUpdate(() => ({ minutes: Number(v) }), 'Now ' + P.fmtLength(Number(v))));
+  const dateField = (label, key, words) => {
+    const l = el('label', '', label); const i = el('input'); i.type = 'date';
+    i.onchange = () => { if (i.value) bulkUpdate(() => ({ [key]: i.value }), words + ' ' + fmtShortDay(i.value)); };
+    l.append(i); bar.append(l);
+  };
+  dateField('Due', 'due', 'Due');
+  dateField('Plan for', 'date', 'Planned for');
+  const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
+  B('No due date', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
+  B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
+  B('Done', () => bulkUpdate(() => ({ done: true }), 'Done'));
+  B('Not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
+  B('Delete', bulkDelete, 'danger');
+  bar.append(el('span', 'grow'));
+  B('Clear selection', () => { picked.clear(); renderTasks(); });
+}
+
+// Change every picked task; one undo puts them all back.
+async function bulkUpdate(patchFor, label) {
+  const ts = [...picked].map(taskById).filter(Boolean);
+  if (!ts.length) return;
+  const update = ts.map(t => ({ id: t.id, patch: patchFor(t) }));
+  const befores = update.map(u => {
+    const t = taskById(u.id), before = {};
+    for (const k of Object.keys(u.patch)) before[k] = t[k];
+    if ('date' in u.patch) before.start = t.start;
+    return { id: u.id, patch: before };
+  });
+  try {
+    const r = await api('POST', '/api/tasks/bulk', { update });
+    for (const nt of r.updated) Object.assign(taskById(nt.id) || {}, nt);
+    undoStack.push({ kind: 'bulk', update: befores });
+    render();
+    toast(`${label} (${ts.length} tasks)`, { undo: true });
+  } catch (e) { toast('Not changed: ' + e.message, { bad: true }); renderBulkBar(); }
+}
+async function bulkDelete() {
+  const ts = [...picked].map(taskById).filter(Boolean);
+  if (!ts.length) return;
+  try {
+    await api('POST', '/api/tasks/bulk', { delete: ts.map(t => t.id) });
+    data.tasks = data.tasks.filter(t => !picked.has(t.id));
+    picked.clear();
+    undoStack.push({ kind: 'bulk-delete', tasks: ts });
+    render();
+    toast(`Deleted ${ts.length} tasks`, { undo: true });
+  } catch (e) { toast('Not deleted: ' + e.message, { bad: true }); }
 }
 
 function renderSubjects() {
@@ -1701,7 +2031,7 @@ function render() {
 function listen() {
   if (!('EventSource' in window)) return;
   const es = new EventSource('/api/events');
-  es.addEventListener('change', () => { if (drag) reloadWanted = true; else load(); });
+  es.addEventListener('change', () => { if (drag || mdrag) reloadWanted = true; else load(); });
 }
 // Keep the red line on the current time, and roll over at midnight.
 setInterval(() => { if (!drag) renderWeek(); }, 60000);

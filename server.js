@@ -680,6 +680,35 @@ async function handle(req, res) {
     return send(res, 201, task);
   }
 
+  // Many at once, all or nothing: { update: [{ id, patch }], delete: [id] }.
+  if (method === 'POST' && p === '/api/tasks/bulk') {
+    const body = await readBody(req);
+    const d = loadData();
+    const ups = Array.isArray(body.update) ? body.update : [], dels = Array.isArray(body.delete) ? body.delete : [];
+    if (ups.length + dels.length > 1000) return send(res, 400, { error: 'Too many tasks at once' });
+    const now = new Date().toISOString();
+    const updated = [];
+    for (const u of ups) {
+      const i = d.tasks.findIndex(t => u && t.id === u.id);
+      if (i === -1) return send(res, 404, { error: 'No such task: ' + (u && u.id) });
+      const t = clean(() => Planner.sanitizeTask(u.patch, d.tasks[i]));
+      checkSubject(d, t);
+      d.tasks[i] = { ...t, id: d.tasks[i].id, createdAt: d.tasks[i].createdAt, updatedAt: now };
+      updated.push(d.tasks[i]);
+    }
+    const deleted = [];
+    for (const id of dels) {
+      const i = d.tasks.findIndex(t => t.id === id);
+      if (i === -1) continue;
+      const [gone] = d.tasks.splice(i, 1);
+      if (gone.gid && gone.glist) (d.gDeleted = d.gDeleted || []).push({ list: gone.glist, id: gone.gid });
+      deleted.push(gone);
+    }
+    saveData(d);
+    Sync.soon();
+    return send(res, 200, { updated, deleted });
+  }
+
   let m;
   if ((m = /^\/api\/tasks\/([\w-]+)(\/split)?$/.exec(p))) {
     const d = loadData();

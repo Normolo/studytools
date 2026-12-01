@@ -111,7 +111,8 @@
       if (e.date === date && !e.free && Number.isInteger(e.start) && Number.isInteger(e.end)) iv.push([e.start, e.end]);
     }
     for (const t of tasks || []) {
-      if (t.id !== skipId && !t.done && t.date === date && t.start !== null && t.start !== undefined) {
+      // Done tasks too: the time was spent on them, so it is not free.
+      if (t.id !== skipId && t.date === date && t.start !== null && t.start !== undefined) {
         iv.push([t.start, t.start + t.minutes]);
       }
     }

@@ -81,3 +81,9 @@ test('sample data is all marked as sample', () => {
   for (const t of s.tasks) assert.deepStrictEqual(P.sanitizeTask(t, null), { ...P.sanitizeTask(t, null) });
   assert.ok(P.sampleEvents('2026-11-30').every(e => e.end > e.start && P.validDate(e.date)));
 });
+
+test('a done task still takes up its time: marking it done frees nothing', () => {
+  const t = { id: 'a', date: '2026-12-01', start: 600, minutes: 60, done: true };
+  assert.deepStrictEqual(P.busyOn('2026-12-01', [], [t]), [[600, 660]]);
+  assert.ok(!P.freeOn('2026-12-01', [], [t]).some(([a, b]) => a < 660 && b > 600));
+});
