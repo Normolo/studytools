@@ -22,8 +22,9 @@ the sync is in, the Google Task's date is the day you plan to do it.
   The 30 minutes before and after each event (striped) are kept clear for getting there
   and back: not free, and no slot is suggested in them. Settings → Planning sets how long.
 - **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
-  and dashed blocks show the free slots long enough for it on the days shown (up to 4 a
-  day; orange ones are after its due date): click one to plan it there.
+  and dashed marks show every start time it fits at on the days shown: the start of each
+  free gap, then every hour after it while it still fits (orange ones are after its due
+  date). Click one to plan it there.
 - **Dragging** works like Notion Calendar: while you drag, the task stays where it was,
   faded, and a solid preview shows exactly where it will land, with its start and end
   time in the block and in the hour column, and the day it lands on lit up. Everything
@@ -336,7 +337,7 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 **Auto-plan** on the Week page suggests a day and time for every task still to slot in,
 over the next 4 weeks. It only suggests: the sessions show as dashed blocks (on the Week
 and Month views). Click one to see the other free slots it fits in on the days shown
-(lighter dashed blocks, orange after its deadline) and click one of those to move it there;
+(a dashed mark for every start time it fits at, an hour apart; orange after its deadline) and click one of those to move it there;
 its × leaves it out. Nothing is booked until you press
 **Accept** (one Undo takes it all back). Once accepted they are normal tasks you can drag.
 
@@ -467,6 +468,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.4 — 2026-12-01
+- More options before a deadline: suggested slots (and auto-plan's other slots) offer a
+  start every hour inside each free gap, as short marks at their start times.
 
 ### v0.7.3 — 2026-12-01
 - Auto-plan preview: click a suggested session to see its other free slots and move it to

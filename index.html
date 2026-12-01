@@ -338,7 +338,8 @@
   .sug.proposed .drop { position: absolute; top: 2px; right: 4px; width: 16px; height: 16px; line-height: 16px;
     text-align: center; border-radius: 50%; font-size: 13px; }
   .sug.proposed .drop:hover { background: color-mix(in srgb, var(--c) 25%, transparent); }
-  .sug.alt { z-index: 2; opacity: .75; border-width: 1px; }
+  .sug.alt { z-index: 2; opacity: .8; border-width: 1px; }
+  .sug.start { font-size: 11px; font-weight: 600; padding: 1px 6px; white-space: nowrap; text-overflow: ellipsis; }
   .sug.alt:hover { opacity: 1; }
   .sug.late { --c: var(--ds-warn); opacity: .85; }
   .mi.proposed { border: 1px dashed var(--c); background: transparent; color: var(--c); }
@@ -1236,15 +1237,16 @@ function renderWeek() {
   if (sel && !sel.done && last >= today) {
     const from = first < today ? today : first;
     const selEx = !sel.due ? examOf(sel) : null;
-    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 60, perDay: 4, pastDue: true, buffer: buffer() })
+    const slots = P.suggestSlots(selEx ? { ...sel, due: P.addDays(selEx.date, -1) } : sel, events, data.tasks, { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 300, perDay: 14, step: 60, pastDue: true, buffer: buffer() })
       .filter(s => !(s.date === sel.date && s.start === sel.start));
     for (const s of slots) {
       const col = body.querySelector(`.col[data-date="${s.date}"]`);
       if (!col) continue;
-      const b = el('button', 'sug ' + colourClass(sel) + (s.late ? ' late' : ''));
-      b.append(el('div', 't', '+ ' + sel.title), el('div', '', `${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}${s.late ? ' · after its deadline' : ''}`));
-      b.style.top = minToPx(s.start) + 'px'; b.style.height = minToPx(s.minutes) - 2 + 'px';
-      b.title = s.late ? 'Plan it here (after its deadline)' : 'Plan it here';
+      // A start every hour: each is a short chip at its start time, so they don't overlap.
+      const b = el('button', 'sug start ' + colourClass(sel) + (s.late ? ' late' : ''),
+        `+ ${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}${s.late ? ' · late' : ''}`);
+      b.style.top = minToPx(s.start) + 'px'; b.style.height = minToPx(Math.min(s.minutes, 55)) - 2 + 'px';
+      b.title = `Plan ${sel.title} here, ${P.fmtTime(s.start)} to ${P.fmtTime(s.start + s.minutes)}` + (s.late ? ' (after its deadline)' : '');
       b.onclick = e => { e.stopPropagation(); updateTask(sel.id, { date: s.date, start: s.start }, 'Planned'); };
       col.append(b);
     }
@@ -1276,15 +1278,15 @@ function renderWeek() {
     const from = first < today ? today : first;
     const due = t.due || (examOf(t) ? P.addDays(examOf(t).date, -1) : null);
     const alts = P.suggestSlots({ ...t, due }, events, [...data.tasks, ...others],
-      { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 60, perDay: 4, pastDue: true, buffer: buffer() })
-      .filter(a => !(a.date === pg.date && a.start === pg.start));
+      { from, days: P.daysBetween(from, last) + 1, today, nowMin: nowMin(), limit: 300, perDay: 14, step: 60, pastDue: true, buffer: buffer() })
+      .filter(a => !(a.date === pg.date && a.start < pg.start + pg.minutes && a.start + a.minutes > pg.start));   // not under the picked one
     for (const a of alts) {
       const col = body.querySelector(`.col[data-date="${a.date}"]`);
       if (!col) continue;
-      const b = el('button', 'sug alt ' + colourClass(t) + (a.late ? ' late' : ''));
-      b.append(el('div', 't', '→ ' + t.title), el('div', '', `${P.fmtTime(a.start)} to ${P.fmtTime(a.start + a.minutes)}${a.late ? ' · after its deadline' : ''}`));
-      b.style.top = minToPx(a.start) + 'px'; b.style.height = minToPx(a.minutes) - 2 + 'px';
-      b.title = 'Move the suggestion here';
+      const b = el('button', 'sug alt start ' + colourClass(t) + (a.late ? ' late' : ''),
+        `→ ${P.fmtTime(a.start)} to ${P.fmtTime(a.start + a.minutes)}${a.late ? ' · late' : ''}`);
+      b.style.top = minToPx(a.start) + 'px'; b.style.height = minToPx(Math.min(a.minutes, 55)) - 2 + 'px';
+      b.title = `Move ${t.title} here, ${P.fmtTime(a.start)} to ${P.fmtTime(a.start + a.minutes)}` + (a.late ? ' (after its deadline)' : '');
       b.onclick = e => { e.stopPropagation(); movePlanned(pg.id, a.date, a.start); };
       col.append(b);
     }
@@ -1470,7 +1472,7 @@ function renderSelected() {
   f.append(el('span', '', '⚑ Deadline'), el('b', t.due && P.daysBetween(todayStr(), t.due) <= 1 ? 'bad' : '', t.due ? `${fmtShortDay(t.due)}, ${dueRel(t)}` : 'No due date'));
   card.append(f);
   if (!t.done) {
-    const p = el('p', 'hint', 'Dashed blocks are the free slots it fits in, up to 4 a day; orange ones are after its deadline. Click one to plan it there.');
+    const p = el('p', 'hint', 'Each dashed mark is a start time it fits at (every hour in the free gaps); orange ones are after its deadline. Click one to plan it there.');
     p.style.marginTop = '8px'; card.append(p);
   }
   const a = el('div', 'sel-actions');

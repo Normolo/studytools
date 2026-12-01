@@ -164,3 +164,13 @@ test('suggested slots: every gap a day up to perDay, and late ones after the dea
   assert.ok(s.filter(x => x.date === '2026-12-03').every(x => x.late));
   assert.strictEqual(P.suggestSlots(task, ev, [], { from: '2026-12-02', days: 2 }).length, 1, 'default: first gap, to the deadline');
 });
+
+test('suggested slots: with step, a start every hour inside a free gap', () => {
+  const ev = [{ date: '2026-12-02', start: 600, end: 660 }];
+  const s = P.suggestSlots({ id: 't', minutes: 90 }, ev, [], { from: '2026-12-02', days: 1, perDay: 20, limit: 20, step: 60 });
+  // 8:00 to 10:00 fits 8:00 only (9:00 + 1 h 30 > 10:00); 11:00 to 22:00 every hour up to 20:00.
+  assert.deepStrictEqual(s.map(x => x.start), [480, 660, 720, 780, 840, 900, 960, 1020, 1080, 1140, 1200]);
+  const t = P.suggestSlots({ id: 't', minutes: 60 }, [{ date: '2026-12-02', start: 480, end: 570 }], [],
+    { from: '2026-12-02', days: 1, perDay: 3, step: 60 });
+  assert.deepStrictEqual(t.map(x => x.start), [570, 630, 690], 'an hour apart from the gap start');
+});
