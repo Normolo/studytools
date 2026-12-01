@@ -310,6 +310,8 @@
   .task.dragging { cursor: grabbing; z-index: 20; opacity: .92; box-shadow: 0 6px 18px color-mix(in srgb, var(--ds-bg) 70%, transparent);
     pointer-events: none; transition: none; }
   .task .grip { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: ns-resize; }
+  .task .grip.top { top: 0; bottom: auto; height: 6px; }
+  .task .grip.top::after { display: none; }
   .task .grip::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; margin-left: -9px; height: 2px;
     border-radius: 1px; background: var(--c); opacity: 0; transition: opacity var(--ds-ease); }
   .task:hover .grip::after, .task.sel .grip::after { opacity: .8; }
@@ -318,8 +320,27 @@
     cursor: pointer; text-align: left; overflow: hidden; z-index: 4; }
   .sug .t { font-weight: 600; }
   .sug:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
+  /* While dragging (Notion Calendar style): the block stays put, faded, and a solid preview
+     shows where it lands, with its times also marked in the hour gutter and the day lit up. */
+  .task.placeholder { opacity: .35; box-shadow: none; pointer-events: none; }
+  .task.placeholder .grip::after { opacity: 0; }
+  .lifted { opacity: .4; }
   .preview { position: absolute; left: 3px; right: 3px; border-radius: var(--ds-radius-sm); pointer-events: none; z-index: 19;
-    border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); font-size: 12px; padding: 3px 6px; font-weight: 600; }
+    background: color-mix(in srgb, var(--c) 38%, var(--card)); border-left: 3px solid var(--c); color: var(--text);
+    padding: 3px 6px; font-size: 12px; line-height: 1.3; overflow: hidden; font-variant-numeric: tabular-nums;
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--ds-bg) 75%, transparent), 0 0 0 1px color-mix(in srgb, var(--c) 60%, transparent);
+    transition: top 70ms ease-out, height 70ms ease-out; }
+  .preview.appear { transition: none; }
+  .preview .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview .pt { font-weight: 600; white-space: nowrap; }
+  .preview .pl { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .preview.short { display: flex; gap: 6px; align-items: baseline; }
+  .preview.short .t { flex: 0 1 auto; min-width: 0; }
+  .preview.short .pl { display: none; }
+  .gutter .mark { right: 4px; z-index: 2; padding: 0 3px; border-radius: var(--ds-radius-xs); font-weight: 600;
+    color: var(--accent); background: var(--card); font-variant-numeric: tabular-nums; transition: top 70ms ease-out; }
+  .dh.target .dn, .dh.target .dd { color: var(--accent); }
+  .dh.target { box-shadow: inset 0 -2px 0 var(--accent); }
   .now-line { position: absolute; left: -1px; right: 0; border-top: 2px solid var(--red); z-index: 6; pointer-events: none; }
   .now-line::before { content: ''; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
   .ghost { position: fixed; z-index: 50; pointer-events: none; padding: 6px 10px; border-radius: var(--ds-radius-sm); font-size: 12px;
@@ -444,7 +465,7 @@
     <button class="btn" onclick="goToday()">Today</button>
     <button class="btn" onclick="moveView(1)" title="Next" aria-label="Next">›</button>
     <span class="grow"></span>
-    <span class="sub legend">Drag tasks to plan them. Drag the bottom edge to change the length.</span>
+    <span class="sub legend">Drag tasks to plan them, drag an edge to change the time, or drag on an empty spot to add one. Esc cancels.</span>
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button>
   </div>
   <div class="wk">
@@ -826,9 +847,12 @@ function taskNode(t) {
   const body = el('div', 'body');
   body.append(el('div', 't', t.title), el('div', 'w', `${P.fmtTime(t.start)} to ${P.fmtTime(t.start + t.minutes)}${t.due ? ' · ' + dueLower(t) : ''}`));
   const grip = el('div', 'grip');
-  grip.title = 'Drag to change the length';
-  n.append(chk, body, grip);
-  n.addEventListener('pointerdown', e => startDrag(e, t.id, e.target === grip ? 'resize' : 'move', n));
+  grip.title = 'Drag to change when it ends';
+  const gripTop = el('div', 'grip top');
+  gripTop.title = 'Drag to change when it starts';
+  n.append(chk, body, gripTop, grip);
+  n.addEventListener('pointerdown', e => startDrag(e, t.id,
+    e.target === grip ? 'resize' : e.target === gripTop ? 'resize-top' : 'move', n));
   n.addEventListener('dblclick', () => openTask(t.id));
   return n;
 }
@@ -857,6 +881,7 @@ function renderWeek() {
   const inWin = (a, b) => Math.max(0, Math.min(b, P.DAY_END) - Math.max(a, P.DAY_START));
   for (const d of days) {
     const dh = el('div', 'dh' + (d === today ? ' today' : ''));
+    dh.dataset.date = d;
     const top = el('div'); top.append(el('span', 'dn', fmtDN.format(asDate(d))), el('span', 'dd', String(asDate(d).getDate())));
     const dayEvents = events.filter(e => e.date === d);
     const busy = P.busyOn(d, dayEvents, []).reduce((s, [a, b]) => s + inWin(a, b), 0);
@@ -895,7 +920,11 @@ function renderWeek() {
       place(n, it); col.append(n);
     }
     if (d === today) { const nl = el('div', 'now-line'); nl.style.top = minToPx(nowMin()) + 'px'; col.append(nl); }
-    col.addEventListener('click', e => { if (e.target === col) clickEmpty(col, e); });
+    col.addEventListener('click', e => { if (e.target === col && !suppressClick) clickEmpty(col, e); });
+    // With a mouse, press and drag on an empty part of a day to draw a new task.
+    col.addEventListener('pointerdown', e => {
+      if (e.target === col && e.pointerType === 'mouse' && !selectedId) startDrag(e, null, 'create', col);
+    });
     body.append(col);
   }
   $('cal-scroll').scrollTop = scrollTop;
@@ -987,21 +1016,31 @@ function clickEmpty(col, e) {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  Dragging: move, resize, and drop from the tray
+//  Dragging: move, resize, drop from the tray, draw a new task
 // ═══════════════════════════════════════════════════════════
-// The block follows the pointer at once; the server hears about it on drop.
-// Everything snaps to 15 minutes. A press that does not move is a click.
+// Like Notion Calendar: the block stays put, faded, while a solid preview
+// shows exactly where it will land, with its times in the block, in the hour
+// gutter and on the day it lands on. Everything snaps to 15 minutes, and the
+// server hears about it on drop. A press that does not move is a click.
+//
+// Modes: 'move' a planned block, 'resize' its end, 'resize-top' its start,
+// 'new' a task from the tray or a day chip, 'create' a new task by dragging
+// on an empty part of a day.
+let suppressClick = false;
 function startDrag(e, id, mode, node) {
   if (e.button !== 0 || drag) return;
-  const t = taskById(id);
+  const t = id ? taskById(id) : { id: null, title: 'New task', subject: null, minutes: 60 };
   if (!t) return;
   e.preventDefault();
   const r = node.getBoundingClientRect();
   drag = { id, mode, node, t, x0: e.clientX, y0: e.clientY, started: false, pointerId: e.pointerId,
            grabMin: mode === 'move' ? (e.clientY - r.top) / hourPx() * 60 : Math.min(30, t.minutes / 2),
            date: t.date, start: t.start, minutes: t.minutes, x: e.clientX, y: e.clientY, overTray: false };
-  // On the window, not the block: the block moves between day columns while
-  // it is dragged, and a moved element loses its pointer capture.
+  if (mode === 'create') {
+    drag.date = node.dataset.date;
+    drag.anchor = P.clamp(Math.floor((e.clientY - r.top) / hourPx() * 60 / P.SNAP) * P.SNAP, 0, 24 * 60 - P.SNAP);
+  }
+  // On the window, not the block: a moved element loses its pointer capture.
   window.addEventListener('pointermove', onDragMove);
   window.addEventListener('pointerup', onDragEnd);
   window.addEventListener('pointercancel', onDragCancel);
@@ -1016,6 +1055,7 @@ function colAt(x, y) {
   }
   return null;
 }
+function colOf(date) { return document.querySelector(`#cal-body .col[data-date="${date}"]`); }
 
 function onDragMove(e) {
   if (!drag || e.pointerId !== drag.pointerId) return;
@@ -1023,54 +1063,88 @@ function onDragMove(e) {
   if (!drag.started) {
     if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
     drag.started = true;
-    document.body.classList.add(drag.mode === 'resize' ? 'is-resizing' : 'is-dragging');
-    if (drag.mode === 'move') drag.node.classList.add('dragging');
-    if (drag.mode === 'new') {
+    document.body.classList.add(drag.mode.startsWith('resize') ? 'is-resizing' : 'is-dragging');
+    if (drag.mode !== 'create') drag.node.classList.add(drag.mode === 'new' ? 'lifted' : 'placeholder');
+    if (drag.mode === 'move' || drag.mode === 'new') {
       drag.ghost = el('div', 'ghost ' + colourClass(drag.t), drag.t.title);
+      drag.ghost.hidden = true;
       document.body.append(drag.ghost);
     }
+    drag.preview = el('div', 'preview ' + colourClass(drag.t));
+    drag.preview.append(el('div', 't', drag.t.title), el('div', 'pt'), el('div', 'pl'));
+    drag.marks = [el('div', 'mark'), el('div', 'mark end')];
+    $('cal-body').querySelector('.gutter').append(...drag.marks);
     requestAnimationFrame(autoScroll);
   }
   updateDrag();
 }
 
+// Work out where the block would land, then show it there.
 function updateDrag() {
-  const d = drag;
+  const d = drag, t = d.t, MAX = 24 * 60;
   const trayR = $('tray').getBoundingClientRect();
-  d.overTray = d.mode !== 'resize' && d.x >= trayR.left && d.x <= trayR.right && d.y >= trayR.top && d.y <= trayR.bottom;
-  $('tray').classList.toggle('drop', d.overTray && !!d.t.date);
-  if (d.mode === 'resize') {
-    const r = d.node.parentElement.getBoundingClientRect();
-    const end = P.snap((d.y - r.top) / hourPx() * 60);
-    d.minutes = P.clamp(end - d.t.start, P.MIN_LEN, Math.min(P.MAX_LEN, 24 * 60 - d.t.start));
-    d.node.style.height = minToPx(d.minutes) - 2 + 'px';
-    d.node.querySelector('.w').textContent = `${P.fmtTime(d.t.start)} to ${P.fmtTime(d.t.start + d.minutes)} · ${P.fmtLength(d.minutes)}`;
-    return;
-  }
-  if (d.ghost) { d.ghost.style.left = d.x + 12 + 'px'; d.ghost.style.top = d.y + 10 + 'px'; }
-  const hit = d.overTray ? null : colAt(d.x, d.y);
-  if (!hit) {
-    d.date = null;
-    if (d.preview) d.preview.hidden = true;
-    if (d.ghost) d.ghost.hidden = false;
-    return;
-  }
-  const start = P.clamp(P.snap((d.y - hit.rect.top) / hourPx() * 60 - d.grabMin), 0, 24 * 60 - d.t.minutes);
-  d.date = hit.col.dataset.date; d.start = start;
-  const label = `${P.fmtTime(start)} to ${P.fmtTime(start + d.t.minutes)}`;
-  if (d.mode === 'move') {
-    if (d.node.parentElement !== hit.col) hit.col.append(d.node);
-    Object.assign(d.node.style, { top: minToPx(start) + 'px', left: '3px', right: '3px', width: 'auto' });
-    d.node.querySelector('.w').textContent = label;
+  d.overTray = (d.mode === 'move' || d.mode === 'new') &&
+    d.x >= trayR.left && d.x <= trayR.right && d.y >= trayR.top && d.y <= trayR.bottom;
+  $('tray').classList.toggle('drop', d.overTray && !!t.date);
+  const minAt = rect => (d.y - rect.top) / hourPx() * 60;
+  let col = null;
+  if (d.mode === 'move' || d.mode === 'new') {
+    const hit = d.overTray ? null : colAt(d.x, d.y);
+    if (hit) {
+      col = hit.col; d.date = col.dataset.date; d.minutes = t.minutes;
+      d.start = P.clamp(P.snap(minAt(hit.rect) - d.grabMin), 0, MAX - t.minutes);
+    } else d.date = null;
   } else {
-    if (d.ghost) d.ghost.hidden = true;
-    if (!d.preview) d.preview = el('div', 'preview ' + colourClass(d.t));
-    if (d.preview.parentElement !== hit.col) hit.col.append(d.preview);
-    d.preview.hidden = false;
-    d.preview.style.top = minToPx(start) + 'px';
-    d.preview.style.height = minToPx(d.t.minutes) - 2 + 'px';
-    d.preview.textContent = `${d.t.title} · ${label}`;
+    col = colOf(d.date);
+    if (!col) return;
+    const at = P.snap(minAt(col.getBoundingClientRect()));
+    if (d.mode === 'resize') {
+      d.start = t.start;
+      d.minutes = P.clamp(at - t.start, P.MIN_LEN, Math.min(P.MAX_LEN, MAX - t.start));
+    } else if (d.mode === 'resize-top') {
+      const end = t.start + t.minutes;
+      d.start = P.clamp(at, Math.max(0, end - P.MAX_LEN), end - P.MIN_LEN);
+      d.minutes = end - d.start;
+    } else {                                             // create: from where the press was to the pointer
+      const a = d.anchor, b = P.clamp(at, 0, MAX);
+      if (b >= a) { d.start = a; d.minutes = Math.max(P.SNAP, b - a); }
+      else { d.start = b; d.minutes = a + P.SNAP - b; }        // dragging up keeps the slot pressed on
+      d.minutes = Math.min(d.minutes, P.MAX_LEN, MAX - d.start);
+    }
   }
+  showPreview(col);
+}
+
+function showPreview(col) {
+  const d = drag, p = d.preview;
+  if (d.ghost) {
+    d.ghost.hidden = !!col;
+    d.ghost.style.left = d.x + 12 + 'px'; d.ghost.style.top = d.y + 10 + 'px';
+  }
+  for (const h of document.querySelectorAll('#cal-head .dh.target')) h.classList.remove('target');
+  if (!col) {
+    p.hidden = true; for (const m of d.marks) m.hidden = true;
+    return;
+  }
+  const end = d.start + d.minutes;
+  if (p.parentElement !== col) {
+    const fresh = !p.parentElement;
+    col.append(p);
+    if (fresh) p.classList.add('appear');                  // no slide in from the top on the first frame
+  } else p.classList.remove('appear');
+  p.hidden = false;
+  p.style.top = minToPx(d.start) + 'px';
+  p.style.height = Math.max(minToPx(d.minutes) - 2, 16) + 'px';
+  p.classList.toggle('short', d.minutes <= 30);
+  p.querySelector('.pt').textContent = `${P.fmtTime(d.start)} – ${P.fmtTime(end)}`;
+  const otherDay = d.mode !== 'create' && d.date !== d.t.date;
+  p.querySelector('.pl').textContent = (otherDay ? fmtShortDay(d.date) + ' · ' : '') + P.fmtLength(d.minutes);
+  const [m0, m1] = d.marks;
+  m0.hidden = false; m1.hidden = d.minutes < 30;            // too close together to read both
+  m0.textContent = P.fmtTime(d.start); m0.style.top = minToPx(d.start) + 'px';
+  m1.textContent = P.fmtTime(end); m1.style.top = minToPx(end) + 'px';
+  const dh = document.querySelector(`#cal-head .dh[data-date="${d.date}"]`);
+  if (dh) dh.classList.add('target');
 }
 
 // Near the top or bottom edge of the calendar, keep scrolling while dragging.
@@ -1095,9 +1169,11 @@ function endDragCommon() {
   window.removeEventListener('pointercancel', onDragCancel);
   document.body.classList.remove('is-dragging', 'is-resizing');
   $('tray').classList.remove('drop');
+  for (const h of document.querySelectorAll('#cal-head .dh.target')) h.classList.remove('target');
   if (d.ghost) d.ghost.remove();
   if (d.preview) d.preview.remove();
-  d.node.classList.remove('dragging');
+  for (const m of d.marks || []) m.remove();
+  d.node.classList.remove('placeholder', 'lifted');
   drag = null;
   return d;
 }
@@ -1107,22 +1183,29 @@ function onDragCancel(e) { if (drag && e.pointerId === drag.pointerId) { endDrag
 function onDragEnd(e) {
   if (!drag || e.pointerId !== drag.pointerId) return;
   const d = endDragCommon();
-  if (!d.started) { select(d.id); }                         // a click: select it
-  else {
-    const t = d.t;
-    if (d.overTray) {
-      if (t.date) updateTask(t.id, { date: null }, 'Moved back to "To slot in"'); else render();
-    } else if (d.mode === 'resize') {
-      if (d.minutes !== t.minutes) updateTask(t.id, { minutes: d.minutes }, `Now ${P.fmtLength(d.minutes)}`); else render();
-    } else if (d.date && (d.date !== t.date || d.start !== t.start)) {
-      updateTask(t.id, { date: d.date, start: d.start }, t.date && t.start !== null ? 'Moved' : 'Planned');
+  const t = d.t;
+  if (!d.started) {
+    if (d.mode !== 'create') select(d.id);                 // a click: select it (a click on a day is handled by clickEmpty)
+  } else if (d.mode === 'create') {
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+    openTask(null, { date: d.date, start: d.start, minutes: d.minutes });
+  } else if (d.overTray) {
+    if (t.date) updateTask(t.id, { date: null }, 'Moved back to "To slot in"'); else render();
+  } else if (d.mode === 'resize' || d.mode === 'resize-top') {
+    if (d.minutes !== t.minutes || d.start !== t.start) {
+      updateTask(t.id, d.mode === 'resize' ? { minutes: d.minutes } : { start: d.start, minutes: d.minutes },
+        `${P.fmtTime(d.start)} – ${P.fmtTime(d.start + d.minutes)}`);
     } else render();
-  }
+  } else if (d.date && (d.date !== t.date || d.start !== t.start)) {
+    updateTask(t.id, { date: d.date, start: d.start },
+      `${t.date && t.start !== null ? 'Moved to' : 'Planned for'} ${fmtShortDay(d.date)}, ${P.fmtTime(d.start)}`);
+  } else render();
   if (reloadWanted) { reloadWanted = false; load(); }
 }
 
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select, dialog')) return;
+  if (e.key === 'Escape' && drag) { endDragCommon(); render(); return; }   // cancel a drag, like Notion
   if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); return; }
   if (e.key === 'Escape' && selectedId) select(null);
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) deleteTask(selectedId);

@@ -22,10 +22,13 @@ the sync is in, the Google Task's date is the day you plan to do it.
 - **To slot in** lists the tasks with no day yet. Drag one onto the week. Or click it,
   and dashed blocks show the first free slot long enough for it on each day up to its due
   date: click one to plan it there.
-- **Dragging** works like a calendar app: drag a task to move it (it snaps to 15
-  minutes), drag its bottom edge to change its length, drag it onto *To slot in* to
-  unplan it. The block follows the pointer and is saved on drop. **Undo** (the button in
-  the message, or Ctrl+Z / ⌘Z) takes back the last change. Touch works too.
+- **Dragging** works like Notion Calendar: while you drag, the task stays where it was,
+  faded, and a solid preview shows exactly where it will land, with its start and end
+  time in the block and in the hour column, and the day it lands on lit up. Everything
+  snaps to 15 minutes. Drag a task to move it, drag its top or bottom edge to change when
+  it starts or ends, drag it onto *To slot in* to unplan it, and with a mouse, drag on
+  an empty spot to draw a new task. Esc cancels a drag. It is saved on drop. **Undo**
+  (the button in the message, or Ctrl+Z / ⌘Z) takes back the last change. Touch works too.
 - **Split** turns one task into "part 1" (keeping its slot) and "part 2" (waiting to
   be slotted in), for work that needs two sittings.
 - Click an empty time to add a task there; double-click a task to edit it. Esc closes the
@@ -296,6 +299,12 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.2.1 — 2026-12-01
+- Dragging like Notion Calendar: a live preview with the exact time, marks in the hour
+  column and the target day lit up, while the task stays faded in place; drag the top
+  edge to change the start; drag on an empty spot to draw a new task; Esc cancels.
+- Google sync plan written (tailnet sign-in only for now).
 
 ### v0.2.0 — 2026-12-01
 - Tasks with a planned day, time and length, and a separate due date. Subjects with colours.
