@@ -125,3 +125,33 @@ test('exams and past papers: found and linked', () => {
   const u = P.sanitizeTask({ paper: null, year: null, exam: '' }, t);
   assert.ok(!('paper' in u) && !('year' in u) && !('exam' in u));
 });
+
+test('auto-plan keeps to the daily cap, the paper cap, study hours and breaks', () => {
+  const T = (id, minutes, extra) => ({ id, title: id, minutes, date: null, start: null, done: false, due: null, ...extra });
+  const tasks = [T('a', 120), T('b', 120), T('c', 60, { due: '2026-12-02' })];
+  const ev = [{ date: '2026-12-02', start: 600, end: 660 }];
+  const r = P.autoPlan(tasks, ev, { today: '2026-12-02', days: 7, cap: 180, from: 540, to: 1200, brk: 15, buffer: 30 });
+  assert.deepStrictEqual(r.unplaced, []);
+  const by = Object.fromEntries(r.plan.map(p => [p.id, p]));
+  assert.strictEqual(r.plan[0].id, 'c', 'the one due soonest goes first');
+  assert.deepStrictEqual([by.c.date, by.c.start], ['2026-12-02', 690]);         // after the event and its 30 minutes
+  assert.deepStrictEqual([by.a.date, by.a.start], ['2026-12-02', 765]);         // 15 minute break after c
+  assert.strictEqual(by.b.date, '2026-12-03', 'over 3 h a day spills onto the next day');
+  for (const p of r.plan) assert.ok(p.start >= 540 && p.start + p.minutes <= 1200);
+  // Past papers: one a day, spread before the exam, oldest first.
+  const exams = [{ id: 'x', name: 'Rings', date: '2026-12-12' }];
+  const pp = [T('Rings past paper 2024', 120), T('Rings past paper 2022', 120), T('Rings past paper 2023', 120)]
+    .map((t, i) => ({ ...t, id: 'p' + i }));
+  const q = P.autoPlan(pp, [], { today: '2026-12-02', days: 14, cap: 600, paperCap: 1, exams });
+  const days = q.plan.map(p => [p.id, p.date]);
+  assert.deepStrictEqual(days.map(x => x[1]), [...new Set(days.map(x => x[1]))], 'one paper a day');
+  assert.ok(q.plan.every(p => p.date < '2026-12-12'));
+  const day = id => q.plan.find(p => p.id === id).date;
+  assert.ok(day('p1') < day('p2') && day('p2') < day('p0'), '2022, then 2023, then 2024');
+  assert.ok(day('p0') > '2026-12-06', 'the newest one is close to the exam');
+  // Too little room before a deadline: planned after it and reported late.
+  const l = P.autoPlan([T('big', 240, { due: '2026-12-02' })], [{ date: '2026-12-02', start: 540, end: 1200 }],
+    { today: '2026-12-02', days: 3, cap: 300 });
+  assert.deepStrictEqual(l.late, [{ id: 'big', due: '2026-12-02' }]);
+  assert.strictEqual(l.plan[0].date, '2026-12-03');
+});

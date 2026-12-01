@@ -61,6 +61,11 @@ const DEFAULT_SETTINGS = {
   remindersList: null,      // Google Tasks list shown on the Reminders page
   tasksDatesAs: 'planned',  // tasks coming in from Google: their date is the planned day, or the due date
   eventBuffer: 30,          // minutes before and after each calendar event that are not free (getting there and back)
+  planCap: 180,             // auto-plan: study minutes a day at most (counting what is already planned)
+  planPapers: 1,            // auto-plan: past papers a day at most
+  planFrom: 540,            // auto-plan: study hours, minutes after midnight (9:00 to 20:00)
+  planTo: 1200,
+  planBreak: 15,            // auto-plan: minutes between two sessions
 };
 
 function freshData() {
@@ -180,6 +185,12 @@ function sanitizeSettings(input, prev) {
     if (Number.isInteger(input.eventBuffer) && input.eventBuffer >= 0 && input.eventBuffer <= 120 && input.eventBuffer % 5 === 0) {
       out.eventBuffer = input.eventBuffer;
     }
+    const int = (k, lo, hi, step) => {
+      if (Number.isInteger(input[k]) && input[k] >= lo && input[k] <= hi && input[k] % step === 0) out[k] = input[k];
+    };
+    int('planCap', 30, 720, 15); int('planPapers', 0, 5, 1); int('planFrom', 0, 1425, 15); int('planTo', 15, 1440, 15);
+    int('planBreak', 0, 60, 5);
+    if (out.planFrom >= out.planTo) { out.planFrom = prev.planFrom; out.planTo = prev.planTo; }
   }
   return out;
 }

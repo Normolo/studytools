@@ -333,6 +333,11 @@
     cursor: pointer; text-align: left; overflow: hidden; z-index: 4; }
   .sug .t { font-weight: 600; }
   .sug:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .sug.proposed { z-index: 3; }
+  .mi.proposed { border: 1px dashed var(--c); background: transparent; color: var(--c); }
+  .plan-bar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
+  .plan-bar .grow { flex: 1; }
+  .plan-bar .warn { flex-basis: 100%; color: var(--ds-warn); }
   /* While dragging (Notion Calendar style): the block stays put, faded, and a solid preview
      shows where it lands, with its times also marked in the hour gutter and the day lit up. */
   .task.placeholder { opacity: .35; box-shadow: none; pointer-events: none; }
@@ -577,8 +582,10 @@
       <button id="mode-week" onclick="setMode('week')">Week</button><button id="mode-month" onclick="setMode('month')">Month</button></div>
     <span class="grow"></span>
     <span class="sub legend" id="week-legend"></span>
+    <button class="btn" id="auto-plan" onclick="autoPlanPreview()" title="Suggest a day and time for the tasks still to slot in, within your limits">Auto-plan</button>
     <button class="btn primary" onclick="openTask(null, {})">+ Task</button>
   </div>
+  <div class="plan-bar card" id="plan-bar" hidden></div>
   <div class="wk">
     <aside class="wk-side">
       <div class="card tray" id="tray"><h3>To slot in</h3>
@@ -660,6 +667,18 @@
           <option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option>
         </select></div>
       <p class="hint">Before and after each calendar event, for getting there and back. It is not counted as free time and no task is suggested in it.</p>
+      <h3 id="planning" style="margin-top:16px">Auto-plan limits</h3>
+      <div class="srow"><label for="s-plan-cap">Study a day at most</label>
+        <select id="s-plan-cap" onchange="saveSettings({ planCap: Number(this.value) })"></select></div>
+      <div class="srow"><label for="s-plan-papers">Past papers a day at most</label>
+        <select id="s-plan-papers" onchange="saveSettings({ planPapers: Number(this.value) })"></select></div>
+      <div class="srow"><label for="s-plan-from">Study hours</label>
+        <select id="s-plan-from" onchange="saveSettings({ planFrom: Number(this.value) })" aria-label="From"></select>
+        <span class="muted">to</span>
+        <select id="s-plan-to" onchange="saveSettings({ planTo: Number(this.value) })" aria-label="To"></select></div>
+      <div class="srow"><label for="s-plan-break">Break between sessions</label>
+        <select id="s-plan-break" onchange="saveSettings({ planBreak: Number(this.value) })"></select></div>
+      <p class="hint">Auto-plan on the Week page only suggests: nothing is booked until you press Accept. The study cap counts what is already planned that day, so a busy day gets less or nothing.</p>
     </div>
     <div class="card">
       <h3>Google account</h3>
@@ -1223,6 +1242,17 @@ function renderWeek() {
     }
   }
 
+  // Auto-plan's suggestion: dashed blocks; click one to leave it out.
+  for (const g of planShown()) {
+    const t = taskById(g.id), col = body.querySelector(`.col[data-date="${g.date}"]`);
+    if (!t || !col) continue;
+    const b = el('button', 'sug proposed ' + colourClass(t));
+    b.append(el('div', 't', t.title), el('div', '', `${P.fmtTime(g.start)} to ${P.fmtTime(g.start + g.minutes)} · click to leave out`));
+    b.style.top = minToPx(g.start) + 'px'; b.style.height = minToPx(g.minutes) - 2 + 'px';
+    b.title = 'Suggested by auto-plan. Click to leave it out.';
+    b.onclick = e => { e.stopPropagation(); dropFromPlan(g.id); };
+    col.append(b);
+  }
   renderSide(days.length === 7 ? 'This week' : 'These days', busyTot, studyTot, freeTot);
 }
 
@@ -1260,7 +1290,14 @@ function renderMonth(days, events, today) {
       ...data.tasks.filter(t => t.date === d).map(t => ({ at: t.start === null ? -1 : t.start, t })),
       ...dayEvents.filter(e => !e.allDay).map(e => ({ at: e.start, e })),
     ].sort((a, b) => a.at - b.at);
-    for (const x of timed) items.push(() => x.t ? monthTask(x.t) : monthEvent(x.e));
+    for (const g of planShown().filter(g => g.date === d)) {
+      const t = taskById(g.id); if (!t) continue;
+      timed.push({ at: g.start, g: () => {
+        const n = el('button', 'mi proposed ' + colourClass(t)); n.append(el('span', 'tm', P.fmtTime(g.start)), document.createTextNode(t.title));
+        n.title = 'Suggested by auto-plan. Click to leave it out.'; n.onclick = () => dropFromPlan(g.id); return n; } });
+    }
+    timed.sort((a, b) => a.at - b.at);
+    for (const x of timed) items.push(() => x.g ? x.g() : x.t ? monthTask(x.t) : monthEvent(x.e));
     const shown = items.length > max ? max - 1 : items.length;
     for (const mk of items.slice(0, shown)) cell.append(mk());
     if (items.length > shown) {
@@ -1698,6 +1735,84 @@ async function saveTaskForm(e) {
 }
 function deleteFromDlg() { const id = dlgId; closeDlg(); deleteTask(id); }
 function splitFromDlg() { const id = dlgId; closeDlg(); splitTask(id); }
+
+// ═══════════════════════════════════════════════════════════
+//  Auto-plan: a suggestion within your limits, booked only on Accept
+// ═══════════════════════════════════════════════════════════
+const PLAN_DAYS = 28;
+let planPreview = null;               // { plan, late, unplaced, at } while a suggestion is shown
+// The suggested sessions still worth showing (a task planned or done since is left out).
+function planShown() {
+  if (!planPreview) return [];
+  return planPreview.plan.filter(g => { const t = taskById(g.id); return t && !t.done && !t.date; });
+}
+async function autoPlanPreview() {
+  const today = todayStr();
+  const todo = data.tasks.filter(t => !t.done && !t.date);
+  if (!todo.length) { toast('Nothing to plan: every task has a day'); return; }
+  $('auto-plan').disabled = true;
+  try {
+    const r = await api('GET', `/api/calendar?from=${today}&days=${PLAN_DAYS}`);
+    const st = data.settings;
+    const res = P.autoPlan(data.tasks, r.events || [], {
+      today, nowMin: nowMin(), days: PLAN_DAYS, cap: st.planCap ?? 180, paperCap: st.planPapers ?? 1,
+      from: st.planFrom ?? 540, to: st.planTo ?? 1200, brk: st.planBreak ?? 15, buffer: buffer(),
+      exams: upcomingExams(), subjects: data.subjects,
+    });
+    planPreview = { ...res, at: Date.now() };
+    if (!res.plan.length) toast('No room for anything within your limits in the next 4 weeks', { bad: true });
+    // Show the first suggested day.
+    if (res.plan.length && view.mode === 'week') {
+      const firstDay = res.plan.map(g => g.date).sort()[0];
+      if (!visibleDays().includes(firstDay)) view.anchor = dayCount() === 7 ? P.weekStart(firstDay, data.settings.weekStartsOn) : firstDay;
+      loadCalendar();
+    }
+    render();
+  } catch (e) { toast('Could not plan: ' + e.message, { bad: true }); }
+  finally { $('auto-plan').disabled = false; }
+}
+function dropFromPlan(id) {
+  if (!planPreview) return;
+  planPreview.plan = planPreview.plan.filter(g => g.id !== id);
+  render();
+}
+function discardPlan() { planPreview = null; render(); }
+async function acceptPlan() {
+  const items = planShown();
+  if (!items.length) { discardPlan(); return; }
+  const update = items.map(g => ({ id: g.id, patch: { date: g.date, start: g.start } }));
+  const befores = items.map(g => ({ id: g.id, patch: { date: null, start: null } }));
+  try {
+    const r = await api('POST', '/api/tasks/bulk', { update });
+    for (const nt of r.updated) Object.assign(taskById(nt.id) || {}, nt);
+    undoStack.push({ kind: 'bulk', update: befores });
+    planPreview = null;
+    render();
+    toast(`Planned ${items.length} ${items.length === 1 ? 'task' : 'tasks'}`, { undo: true });
+  } catch (e) { toast('Not planned: ' + e.message, { bad: true }); }
+}
+function renderPlanBar() {
+  const bar = $('plan-bar'); if (!bar) return;
+  const items = planShown();
+  bar.hidden = !planPreview;
+  if (!planPreview) return;
+  bar.innerHTML = '';
+  const st = data.settings;
+  const days = new Set(items.map(g => g.date)).size;
+  const span = items.length ? `${dayMonth(items.map(g => g.date).sort()[0])} to ${dayMonth(items.map(g => g.date).sort().pop())}` : '';
+  bar.append(el('span', '', items.length
+    ? `Auto-plan suggests ${items.length} ${items.length === 1 ? 'session' : 'sessions'} on ${days} ${days === 1 ? 'day' : 'days'} (${span}), at most ${P.fmtLength(st.planCap ?? 180)} of study and ${st.planPapers ?? 1} past ${(st.planPapers ?? 1) === 1 ? 'paper' : 'papers'} a day, ${P.fmtTime(st.planFrom ?? 540)} to ${P.fmtTime(st.planTo ?? 1200)}. Click a dashed block to leave it out.`
+    : 'Nothing left in the suggestion.'));
+  bar.append(el('span', 'grow'));
+  const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
+  if (items.length) B(`Accept ${items.length}`, acceptPlan, 'primary');
+  B('Discard', discardPlan);
+  B('Limits…', () => { showPanel('settings'); setTimeout(() => $('planning') && $('planning').scrollIntoView({ block: 'center' }), 50); });
+  const name = id => (taskById(id) || {}).title || 'a task';
+  const late = planPreview.late.filter(l => items.some(g => g.id === l.id));
+  if (late.length) bar.append(el('div', 'warn', '⚑ Only fits after its deadline: ' + late.map(l => `${name(l.id)} (due ${dayMonth(l.due)})`).join(', ') + '.'));
+  if (planPreview.unplaced.length) bar.append(el('div', 'warn', 'No room in the next 4 weeks within your limits: ' + planPreview.unplaced.map(name).join(', ') + '.'));
+}
 
 // ═══════════════════════════════════════════════════════════
 //  Exams and past papers
@@ -2253,6 +2368,14 @@ function googleReturn() {
 function renderSettings() {
   $('s-week-start').value = String(data.settings.weekStartsOn ?? 1);
   $('s-buffer').value = String(buffer());
+  const fill = (id, opts, v) => { const sel = $(id); sel.innerHTML = ''; for (const [l, x] of opts) sel.append(new Option(l, x)); sel.value = String(v); };
+  const st = data.settings;
+  fill('s-plan-cap', [60, 90, 120, 150, 180, 240, 300, 360, 480].map(m => [P.fmtLength(m), m]), st.planCap ?? 180);
+  fill('s-plan-papers', [[ 'None', 0 ], ['1', 1], ['2', 2], ['3', 3]], st.planPapers ?? 1);
+  const hrs = []; for (let m = 6 * 60; m <= 24 * 60; m += 30) hrs.push([m === 1440 ? '24:00' : P.fmtTime(m), m]);
+  fill('s-plan-from', hrs.filter(h => h[1] < 1440), st.planFrom ?? 540);
+  fill('s-plan-to', hrs.filter(h => h[1] > 360), st.planTo ?? 1200);
+  fill('s-plan-break', [['None', 0], ['5 minutes', 5], ['10 minutes', 10], ['15 minutes', 15], ['30 minutes', 30]], st.planBreak ?? 15);
   $('s-sample-cal').value = data.settings.sampleCalendar === false ? 'off' : 'on';
   $('s-sample-row').hidden = !!(google && google.connected && google.calendarAccess);
   const hasSample = data.tasks.some(t => t.sample);
@@ -2269,7 +2392,7 @@ function renderSettings() {
 function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
-  renderToday(); renderWeek(); renderTasks(); renderExams(); renderSubjects(); renderSettings();
+  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderSubjects(); renderSettings();
 }
 
 // Other tabs and devices: re-fetch when the server says something changed

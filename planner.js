@@ -282,7 +282,79 @@
     ].map(e => ({ ...e, name: examName(e.title), exam: true }));
   }
 
-  return { isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+  // ---------------------------------------------------------------------------
+  // Auto-plan: a suggestion for the tasks with no day yet, within limits, so
+  // it never fills a whole day. Nothing is saved: the page shows it, you accept.
+  // ---------------------------------------------------------------------------
+  // opts: today, nowMin, days (how far ahead), cap (study minutes a day at
+  // most, counting what is already planned), paperCap (past papers a day),
+  // from / to (study hours, minutes after midnight), brk (minutes between
+  // sessions), buffer (kept clear around events), exams, subjects.
+  // Returns { plan: [{ id, date, start, minutes }], late: [{ id, due }], unplaced: [id] }.
+  function autoPlan(tasks, events, opts) {
+    const o = opts || {};
+    const today = o.today, last = addDays(today, Math.max(1, o.days || 14) - 1);
+    const cap = o.cap || 180, paperCap = o.paperCap === undefined ? 1 : o.paperCap, brk = o.brk || 0;
+    const from = o.from === undefined ? 9 * 60 : o.from, to = o.to === undefined ? 20 * 60 : o.to;
+    const exams = o.exams || [], subjects = o.subjects || [];
+    // What to plan: open tasks with no day. A past paper with no deadline of
+    // its own is due the day before its exam.
+    const items = (tasks || []).filter(t => !t.done && !t.date).map(t => {
+      const ex = !t.due ? examFor(t, exams, subjects) : null;
+      return { t, paper: isPaper(t), ex, due: t.due || (ex ? addDays(ex.date, -1) : null), earliest: today };
+    });
+    // An exam's papers are spread over the days before it, oldest year first,
+    // instead of all landing in the first free days.
+    const byExam = {};
+    for (const it of items) if (it.paper && it.ex) (byExam[it.ex.id] = byExam[it.ex.id] || []).push(it);
+    for (const list of Object.values(byExam)) {
+      list.sort((a, b) => (paperYear(a.t) || 0) - (paperYear(b.t) || 0));
+      const span = Math.max(1, daysBetween(today, list[0].due) + 1);
+      list.forEach((it, i) => { it.earliest = addDays(today, Math.floor(i * span / list.length)); });
+    }
+    // Most urgent first; no deadline last; longer first among equals.
+    items.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.earliest.localeCompare(b.earliest)
+      || b.t.minutes - a.t.minutes);
+    // What each day already holds (done sessions too: that time was spent).
+    const load = {}, papers = {};
+    const busy = [];
+    const pad = (date, start, minutes) => ({ id: '\0busy', date, start: start - brk, minutes: minutes + 2 * brk });
+    for (const t of tasks || []) {
+      if (!t.date || t.start === null || t.start === undefined) continue;
+      load[t.date] = (load[t.date] || 0) + t.minutes;
+      if (isPaper(t)) papers[t.date] = (papers[t.date] || 0) + 1;
+      busy.push(pad(t.date, t.start, t.minutes));
+    }
+    const res = { plan: [], late: [], unplaced: [] };
+    const tryDay = (it, d) => {
+      const m = it.t.minutes, used = load[d] || 0;
+      if (used + m > cap && used > 0) return null;          // over the day's cap (a long one may have an empty day)
+      if (it.paper && (papers[d] || 0) >= paperCap) return null;
+      const dayFrom = d === today && Number.isInteger(o.nowMin) ? Math.max(from, Math.ceil(o.nowMin / SNAP) * SNAP) : from;
+      if (dayFrom >= to) return null;
+      for (const [a, b] of freeOn(d, events, busy, { from: dayFrom, to, buffer: o.buffer })) {
+        const start = Math.ceil(a / SNAP) * SNAP;
+        if (b - start >= m) return start;
+      }
+      return null;
+    };
+    for (const it of items) {
+      let first = it.earliest < today ? today : it.earliest;
+      if (it.due && first > it.due) first = it.due < today ? today : it.due;
+      let at = null, day = null;
+      // Before its deadline if it can be, else as soon as it fits after.
+      for (let d = first; d <= last && at === null; d = addDays(d, 1)) { const s = tryDay(it, d); if (s !== null) { at = s; day = d; } }
+      if (at === null) { res.unplaced.push(it.t.id); continue; }
+      load[day] = (load[day] || 0) + it.t.minutes;
+      if (it.paper) papers[day] = (papers[day] || 0) + 1;
+      busy.push(pad(day, at, it.t.minutes));
+      res.plan.push({ id: it.t.id, date: day, start: at, minutes: it.t.minutes });
+      if (it.due && day > it.due) res.late.push({ id: it.t.id, due: it.due });
+    }
+    return res;
+  }
+
+  return { autoPlan, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,

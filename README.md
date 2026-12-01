@@ -331,6 +331,28 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 ---
 
+## Auto-plan
+
+**Auto-plan** on the Week page suggests a day and time for every task still to slot in,
+over the next 4 weeks. It only suggests: the sessions show as dashed blocks (on the Week
+and Month views), clicking one leaves it out, and nothing is booked until you press
+**Accept** (one Undo takes it all back). Once accepted they are normal tasks you can drag.
+
+It keeps to the limits in Settings → Planning:
+
+- **Study a day at most** (3 h by default), counting what is already planned that day,
+  done or not. A task longer than the cap only goes on a day with nothing else planned.
+- **Past papers a day at most** (1).
+- **Study hours** (9:00 to 20:00), the time kept clear around events, and a **break
+  between sessions** (15 minutes).
+- The soonest deadline goes first; a past paper with no deadline of its own is due the day
+  before its exam. An exam's papers are spread over the days before it, oldest year first,
+  so the newest one is the last before the exam.
+- A task that only fits after its deadline is still suggested, with a warning in the bar;
+  one with no room in 4 weeks is listed there too.
+
+Not yet: re-planning by itself when you skip or move a session. Run Auto-plan again.
+
 ## Exams and past papers
 
 - **Exams come from your calendar.** Any event in the calendars shown on the Week page whose
@@ -402,7 +424,7 @@ them in Google, and keeps nothing of its own.
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
 | GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}}`; `500 {ok:false}` when `data.json` is unreadable |
 | GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
-| PUT | `/api/settings` | Update settings (`weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`) |
+| PUT | `/api/settings` | Update settings (`eventBuffer`: minutes kept clear around events; auto-plan's `planCap` (minutes a day), `planPapers`, `planFrom`/`planTo` (minutes after midnight), `planBreak`; `weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`) |
 | GET | `/auth/google` | Start the Google sign-in (redirects to Google) |
 | GET | `/auth/google/callback` | Where Google sends you back; lands on Settings with `?google=connected` (or `denied`, `expired`, `error`) |
 | GET | `/api/google` | `{configured, missing, redirectUri, connected, email, needsReconnect, calendarAccess, tasksAccess, calendars, taskLists, sync}`. Never a token |
@@ -438,6 +460,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.0 — 2026-12-01
+- Auto-plan: suggests a slot for every task still to slot in, within a daily study cap, a
+  past-paper cap, study hours and breaks (Settings → Planning), shown as dashed blocks
+  until you accept them.
 
 ### v0.6.1 — 2026-12-01
 - Fix: after an update the page could run with an older, cached `planner.js` and fail to
