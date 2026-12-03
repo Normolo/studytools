@@ -113,6 +113,47 @@
     ];
   }
 
+  // The parts a task was split into: the "<base> (part N)" tasks with the same
+  // subject, done or not. Includes `task` itself, part 1 first.
+  const PART = /^(.*) \(part (\d+)\)$/;
+  function baseTitle(title) { const m = PART.exec(title || ''); return m ? m[1] : title; }
+  function partNo(title) { const m = PART.exec(title || ''); return m ? Number(m[2]) : 0; }
+  // The unnumbered "<base>" task counts as part 1 only when there is no
+  // "(part 1)", e.g. a part 1 renamed back by hand.
+  function partsOf(task, tasks) {
+    const base = baseTitle(task.title);
+    const same = t => (t.subject || null) === (task.subject || null);
+    const parts = (tasks || []).filter(t => t.id === task.id || (PART.test(t.title) && baseTitle(t.title) === base && same(t)));
+    if (!parts.some(t => partNo(t.title) === 1)) {
+      const first = (tasks || []).find(t => t.title === base && same(t) && !parts.includes(t));
+      if (first) parts.push(first);
+    }
+    return parts.sort((a, b) => partNo(a.title) - partNo(b.title));
+  }
+  // Merge `tasks` (two or more, in order) into the first: lengths added up,
+  // the base title, the earliest due date, the first one's day and time (or
+  // the first planned part's), notes kept, done only if all were.
+  function mergeTasks(tasks) {
+    if (!tasks || tasks.length < 2) throw new Error('Pick two or more tasks to merge');
+    const [keep, ...rest] = tasks;
+    const minutes = tasks.reduce((s, t) => s + t.minutes, 0);
+    if (minutes > MAX_LEN) throw new Error(`Together they are ${fmtLength(minutes)}, more than the ${MAX_LEN / 60} hours a task can be`);
+    const bases = new Set(tasks.map(t => baseTitle(t.title)));
+    const planned = tasks.find(t => t.date);
+    const notes = [];
+    for (const t of tasks) if (t.notes && t.notes.trim() && !notes.includes(t.notes.trim())) notes.push(t.notes.trim());
+    const dues = tasks.map(t => t.due).filter(Boolean).sort();
+    const merged = {
+      ...keep, title: bases.size === 1 ? baseTitle(keep.title) : keep.title, minutes,
+      notes: notes.join('\n\n').slice(0, 8000), due: dues[0] || null,
+      date: keep.date || (planned ? planned.date : null),
+      start: keep.date ? keep.start : planned ? planned.start : null,
+      done: tasks.every(t => t.done),
+    };
+    if (merged.start !== null && merged.start + minutes > 24 * 60) merged.start = Math.max(0, 24 * 60 - minutes);
+    return { keep: merged, drop: rest.map(t => t.id) };
+  }
+
   // The busy intervals of one day, [start, end) in minutes, merged and sorted:
   // calendar events (timed ones not marked free) and timed tasks, except `skipId`.
   // `buffer` minutes before and after each event count as busy too: getting
@@ -359,7 +400,7 @@
     return res;
   }
 
-  return { autoPlan, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+  return { autoPlan, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,

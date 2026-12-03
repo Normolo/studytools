@@ -749,6 +749,7 @@
       <button class="btn primary" type="submit">Save</button>
       <button class="btn" type="button" onclick="closeDlg()">Cancel</button>
       <span class="grow"></span>
+      <button class="btn" type="button" id="dlg-merge" onclick="mergeFromDlg()">Merge parts</button>
       <button class="btn" type="button" id="dlg-split" onclick="splitFromDlg()">Split</button>
       <button class="btn danger" type="button" id="dlg-delete" onclick="deleteFromDlg()">Delete</button>
     </div>
@@ -929,6 +930,11 @@ async function undo() {
         const { id, createdAt, updatedAt, gid, glist, gsynced, gDateIsDue, ...fields } = t;
         data.tasks.push(await api('POST', '/api/tasks', fields));
       }
+    } else if (u.kind === 'merge') {
+      const keep = u.keep, fields = k => ({ title: k.title, notes: k.notes || '', subject: k.subject, due: k.due, date: k.date,
+        start: k.start, minutes: k.minutes, done: k.done });
+      Object.assign(taskById(keep.id) || {}, await api('PUT', '/api/tasks/' + keep.id, fields(keep)));
+      for (const t of u.dropped) data.tasks.push(await api('POST', '/api/tasks', fields(t)));
     } else if (u.kind === 'create') {
       await api('DELETE', '/api/tasks/' + u.id);
       data.tasks = data.tasks.filter(t => t.id !== u.id);
@@ -954,6 +960,21 @@ async function deleteTask(id) {
     undoStack.push({ kind: 'delete', task: t });
     toast('Deleted', { undo: true });
   } catch (e) { toast('Not deleted: ' + e.message, { bad: true }); load(); }
+}
+
+// Merge tasks into the first (split parts back into one). Undo splits them again.
+async function mergeTasks(ids) {
+  const before = ids.map(id => ({ ...taskById(id) }));
+  try {
+    const r = await api('POST', '/api/tasks/merge', { ids });
+    const gone = new Set(r.deleted.map(t => t.id));
+    data.tasks = data.tasks.filter(t => !gone.has(t.id));
+    Object.assign(taskById(r.task.id), r.task);
+    if (gone.has(selectedId)) selectedId = r.task.id;
+    undoStack.push({ kind: 'merge', keep: before[0], dropped: before.slice(1) });
+    render();
+    toast(`Merged into "${r.task.title}", ${P.fmtLength(r.task.minutes)}`, { undo: true });
+  } catch (e) { toast('Not merged: ' + e.message, { bad: true }); }
 }
 
 async function splitTask(id) {
@@ -1490,6 +1511,8 @@ function renderSelected() {
   if (t.date && !t.done) B('Replan', () => autoPlanPreview([t.id]));
   if (t.date) B('Unplan', () => updateTask(t.id, { date: null }, 'Moved back to "To slot in"'));
   if (t.minutes >= 30) B('Split', () => splitTask(t.id));
+  const parts = P.partsOf(t, data.tasks);
+  if (parts.length > 1) B(`Merge ${parts.length} parts`, () => mergeTasks(parts.map(x => x.id)));
   B('Close', () => select(null));
   card.append(a);
 }
@@ -1748,6 +1771,9 @@ function openTask(id, preset) {
   $('f-paper-box').open = !!id && P.isPaper(t);
   $('dlg-delete').hidden = !id;
   $('dlg-split').hidden = !id || t.minutes < 30;
+  const parts = id ? P.partsOf(t, data.tasks) : [];
+  $('dlg-merge').hidden = parts.length < 2;
+  $('dlg-merge').textContent = `Merge ${parts.length} parts`;
   $('task-dlg').showModal();
   $('f-title').focus();
 }
@@ -1781,6 +1807,7 @@ async function saveTaskForm(e) {
   return false;
 }
 function deleteFromDlg() { const id = dlgId; closeDlg(); deleteTask(id); }
+function mergeFromDlg() { const id = dlgId; closeDlg(); mergeTasks(P.partsOf(taskById(id), data.tasks).map(x => x.id)); }
 function splitFromDlg() { const id = dlgId; closeDlg(); splitTask(id); }
 
 // ═══════════════════════════════════════════════════════════
@@ -2129,6 +2156,11 @@ function renderBulkBar() {
   const B = (label, fn, cls) => { const b = el('button', 'btn small' + (cls ? ' ' + cls : ''), label); b.onclick = fn; bar.append(b); };
   B('No deadline', () => bulkUpdate(() => ({ due: null }), 'Due dates cleared'));
   B('Replan', () => autoPlanPreview([...picked]));
+  if (picked.size > 1) B('Merge', () => {
+    // In the order shown, so part 1 comes first and keeps its slot.
+    const ids = pickOrder.filter(id => picked.has(id));
+    picked.clear(); mergeTasks(ids);
+  });
   B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
   B('Mark done', () => bulkUpdate(() => ({ done: true }), 'Done'));
   B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));

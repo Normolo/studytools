@@ -166,3 +166,16 @@ test('the page asks for planner.js with the version in its address', async () =>
   assert.ok(html.includes(`src="/planner.js?v=${v}"`));
   assert.strictEqual((await fetch(base + `/planner.js?v=${v}`)).status, 200);
 });
+
+test('merge: split parts become one task again', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const t = (await j('POST', '/api/tasks', { title: 'Report', minutes: 120, date: '2026-12-03', start: 600 })).body;
+  const sp = (await j('POST', `/api/tasks/${t.id}/split`, { firstMinutes: 60 })).body;
+  const r = await j('POST', '/api/tasks/merge', { ids: [sp.first.id, sp.second.id] });
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual([r.body.task.id, r.body.task.title, r.body.task.minutes, r.body.task.start], [t.id, 'Report', 120, 600]);
+  const d = (await j('GET', '/api/data')).body;
+  assert.ok(!d.tasks.some(x => x.id === sp.second.id));
+  assert.strictEqual((await j('POST', '/api/tasks/merge', { ids: [t.id] })).status, 400);
+  assert.strictEqual((await j('POST', '/api/tasks/merge', { ids: [t.id, 'nope'] })).status, 404);
+});

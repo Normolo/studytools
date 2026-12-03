@@ -736,6 +736,31 @@ async function handle(req, res) {
     return send(res, 200, { updated, deleted });
   }
 
+  // Merge tasks (split parts) into the first: {ids: [first, ...]} -> {task, deleted}.
+  if (method === 'POST' && p === '/api/tasks/merge') {
+    const body = await readBody(req);
+    const ids = Array.isArray(body.ids) ? body.ids.slice(0, 50) : [];
+    const d = loadData();
+    const ts = ids.map(id => d.tasks.find(t => t.id === id));
+    if (ts.some(t => !t)) return send(res, 404, { error: 'No such task' });
+    if (new Set(ids).size !== ids.length) return send(res, 400, { error: 'A task is in the list twice' });
+    const { keep, drop } = clean(() => Planner.mergeTasks(ts));
+    const now = new Date().toISOString();
+    const i = d.tasks.findIndex(t => t.id === keep.id);
+    d.tasks[i] = { ...clean(() => Planner.sanitizeTask(keep, d.tasks[i])), id: keep.id, createdAt: d.tasks[i].createdAt, updatedAt: now };
+    for (const k of ['gid', 'glist', 'gsynced', 'gDateIsDue']) if (keep[k] !== undefined) d.tasks[i][k] = keep[k];
+    const deleted = [];
+    for (const id of drop) {
+      const j = d.tasks.findIndex(t => t.id === id);
+      const [gone] = d.tasks.splice(j, 1);
+      if (gone.gid && gone.glist) (d.gDeleted = d.gDeleted || []).push({ list: gone.glist, id: gone.gid });
+      deleted.push(gone);
+    }
+    saveData(d);
+    Sync.soon();
+    return send(res, 200, { task: d.tasks.find(t => t.id === keep.id), deleted });
+  }
+
   let m;
   if ((m = /^\/api\/tasks\/([\w-]+)(\/split)?$/.exec(p))) {
     const d = loadData();

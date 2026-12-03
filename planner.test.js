@@ -164,3 +164,25 @@ test('suggested slots: every gap a day up to perDay, and late ones after the dea
   assert.ok(s.filter(x => x.date === '2026-12-03').every(x => x.late));
   assert.strictEqual(P.suggestSlots(task, ev, [], { from: '2026-12-02', days: 2 }).length, 1, 'default: first gap, to the deadline');
 });
+
+test('split parts are found and merge back into part 1', () => {
+  const ts = [
+    { id: 'a', title: 'Essay (part 1)', subject: 's', minutes: 60, date: '2026-12-03', start: 600, due: '2026-12-06', notes: 'intro', done: true },
+    { id: 'b', title: 'Essay (part 2)', subject: 's', minutes: 90, date: null, start: null, due: '2026-12-05', notes: 'body', done: false },
+    { id: 'c', title: 'Essay', subject: 's', minutes: 30 },                                   // another task with that name
+    { id: 'd', title: 'Essay (part 3)', subject: 'x', minutes: 30 },                          // another subject
+  ];
+  assert.deepStrictEqual(P.partsOf(ts[1], ts).map(t => t.id), ['a', 'b']);
+  const { keep, drop } = P.mergeTasks(P.partsOf(ts[0], ts));
+  assert.deepStrictEqual(drop, ['b']);
+  assert.deepStrictEqual([keep.id, keep.title, keep.minutes, keep.date, keep.start, keep.due, keep.notes, keep.done],
+    ['a', 'Essay', 150, '2026-12-03', 600, '2026-12-05', 'intro\n\nbody', false]);
+  assert.throws(() => P.mergeTasks([ts[0]]));
+  // a task never renamed to "(part 1)" is part 1 when there is none
+  const old = [{ id: 'e', title: 'Sheet 4', subject: 's', minutes: 60 }, { id: 'f', title: 'Sheet 4 (part 2)', subject: 's', minutes: 30 }];
+  assert.deepStrictEqual(P.partsOf(old[1], old).map(t => t.id), ['e', 'f']);
+  assert.deepStrictEqual(P.partsOf(old[0], old).map(t => t.id), ['e', 'f']);
+  assert.throws(() => P.mergeTasks([{ ...ts[0], minutes: P.MAX_LEN }, { ...ts[1], minutes: 30 }]), /more than/);
+  // Late in the day: the start moves back so it still ends by midnight.
+  assert.strictEqual(P.mergeTasks([{ ...ts[0], start: 22 * 60 }, ts[1]]).keep.start, 24 * 60 - 150);
+});

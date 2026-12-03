@@ -33,6 +33,11 @@ the sync is in, the Google Task's date is the day you plan to do it.
   (the button in the message, or Ctrl+Z / ⌘Z) takes back the last change. Touch works too.
 - **Split** turns one task into "part 1" (keeping its slot) and "part 2" (waiting to
   be slotted in), for work that needs two sittings.
+- **Merge N parts** (on a selected part, or in its edit dialog) puts split parts back
+  together: the lengths add up, the title loses "(part N)", it keeps part 1's slot (or the
+  first planned part's), the earliest deadline and every note, and it is done only if every
+  part was. In Select mode, **Merge** joins any tasks you picked, into the first one
+  picked. At most 12 hours together; Undo splits them again.
 - Click an empty time to add a task there; double-click a task to edit it. Esc closes the
   selection, Delete deletes the selected task, ← and → change week.
 - **Today** lists today's and tomorrow's plan and what is coming due. **Tasks** lists
@@ -447,6 +452,7 @@ them in Google, and keeps nothing of its own.
 | POST | `/api/tasks/bulk` | Many at once, all or nothing: `{update: [{id, patch}], delete: [id]}` → `{updated, deleted}` |
 | PUT | `/api/tasks/:id` | Change any of those fields, or `done`; for past papers `paper` (true, false or null for "from the title"), `year`, `exam` (an exam's name, or null to find it) |
 | DELETE | `/api/tasks/:id` | Delete a task |
+| POST | `/api/tasks/merge` | Merge `{ids}` (two or more, the first one kept) into one task; returns `{task, deleted}` |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
 | POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null). Deleting one keeps its tasks |
 | GET | `/api/exams?today=YYYY-MM-DD` | Exams (events called "… Exam") from 60 days before `today` to 240 after: `{demo, exams: [{id, title, name, code, date, start, end, location, calendar}]}`; sample exams until Google is connected |
@@ -471,6 +477,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.7 — 2026-12-03
+- Split tasks can be merged back: **Merge N parts** on the Week page and in the task dialog,
+  **Merge** in the selection bar for any picked tasks. Undo splits them again.
 
 ### v0.7.6 — 2026-12-01
 - Auto-plan and Replan preview: the outlined suggestion's other free slots show as lighter
