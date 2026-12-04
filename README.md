@@ -46,7 +46,11 @@ the sync is in, the Google Task's date is the day you plan to do it.
   them never touches your own) and shows or hides the sample calendar events.
 
 On a phone the Week page shows three days at a time, with *To slot in* as a strip above
-the calendar.
+the calendar. The menu is a tab bar at the bottom (Today, Week, Tasks, Exams, and More for
+Reminders, Subjects, Settings and the docs). A task or reminder opens as a sheet from the
+bottom, like an iPhone app: Cancel and Save at the top, the fields as a list with the value
+on the right (the phone's own date, time and list pickers), Today / Tomorrow / None under
+*Planned for*. Drag the sheet's top down, or tap above it, to close it.
 
 ## Running it by hand
 
@@ -477,6 +481,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.7.8 — 2026-12-04
+- iPhone: bottom tab bar with a More sheet, and the task and reminder dialogs open as bottom
+  sheets (Cancel and Save on top, grouped fields, 16 px text so iOS doesn't zoom, swipe down
+  to close). Today / Tomorrow / None quick picks for the planned day, on every screen size.
 
 ### v0.7.7 — 2026-12-03
 - Split tasks can be merged back: **Merge N parts** on the Week page and in the task dialog,
