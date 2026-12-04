@@ -220,7 +220,7 @@
   #theme-toggle:hover { background: var(--card); }
 
   /* ── Panels ── */
-  .panel { display: none; padding: 24px; max-width: 1200px; margin: 0 auto; }
+  .panel { display: none; padding: 24px; max-width: 1640px; margin: 0 auto; }
   .panel.active { display: block; }
   .panel.wide { max-width: none; }
   .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -416,13 +416,17 @@
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
   .sum .label { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
   .sum .value { font-size: 22px; font-weight: 700; }
-  .two { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 14px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  /* A row: tick, title, chips. When the chips don't fit beside a title of at
+     least 240px they go on a line of their own under it, never squeezing it. */
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 14px; }
   .row:first-of-type { border-top: none; }
-  .row .tt { flex: 1; min-width: 0; cursor: pointer; }
+  .row .tt { flex: 1 1 240px; min-width: 0; cursor: pointer; }
   .row .tt .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .row .when { font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
-  .row .dates { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+  .row .dates { display: flex; flex-wrap: wrap; gap: 4px; flex: 0 1 auto; max-width: 100%; }
+  .row > .check + .tt + .dates { margin-left: auto; }
+  .nw, .pill, .dchip { white-space: nowrap; }
   .dchip { font-size: 12px; padding: 2px 8px; border-radius: var(--ds-radius-pill); font-variant-numeric: tabular-nums; }
   .dchip.plan { color: var(--ds-accent); background: var(--ds-accent-tint); }
   .dchip.due { color: var(--ds-warn); background: var(--ds-warn-bg); }
@@ -2201,7 +2205,7 @@ function taskRow(t, when, pickable) {
   const meta = el('div', 'meta');
   const s = subjectOf(t);
   if (s) meta.append(el('span', 'pill s' + s.colour, s.name), document.createTextNode(' '));
-  meta.append(document.createTextNode(P.fmtLength(t.minutes)));
+  meta.append(el('span', 'nw', P.fmtLength(t.minutes)));
   paperMeta(t, meta);
   tt.append(el('div', '', t.title), meta);
   r.append(c, tt, when instanceof Node ? when : el('div', 'when', when));

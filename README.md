@@ -515,6 +515,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.8.2 — 2026-12-04
+- No more squeezed titles: a task's date chips sit beside its title only when there is room,
+  and otherwise go on their own line under it; durations and chips never break. The pages
+  use up to 1640 px of a wide screen, and Today's two columns share it equally.
+
 ### v0.8.1 — 2026-12-04
 - A failed connection to Google ("fetch failed") is tried again twice before the page hears
   of it, and when it still fails it says why (for example `ENOTFOUND www.googleapis.com`).
