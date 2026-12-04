@@ -489,6 +489,11 @@
   .tick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
   .srow > label.tick:first-child { color: var(--text); font-size: 14px; flex: 1 1 auto; }
   .tick input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .rem-pill { --c: var(--ds-yellow); }
+  .task-pill { --c: var(--ds-accent); border: none; cursor: pointer; font-family: inherit; }
+  .rem-pill.off, .task-pill.off { opacity: .55; text-decoration: line-through; }
+  .link-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+  .link-chips:empty { display: none; }
   .pill-x { background: none; border: none; color: inherit; cursor: pointer; font-size: 12px; padding: 0 0 0 2px; }
   .srow > label:first-child { min-width: 170px; color: var(--muted); font-size: 13px; }
   .srow select { width: auto; }
@@ -604,6 +609,9 @@
     dialog .form input, dialog .form select { width: auto; max-width: 60%; border: none; background: none; padding: 4px 0;
       font-size: 16px; text-align: right; color: var(--accent); }
     dialog .form .full label { display: none; }
+    dialog .form .full.links { flex-direction: column; align-items: stretch; }
+    dialog .form .full.links label { display: block; flex: none; }
+    dialog .form .full.links select { max-width: none; width: 100%; text-align: left; }
     dialog .form .full input, dialog .form .full textarea { max-width: none; width: 100%; text-align: left; color: var(--text);
       border: none; background: none; padding: 6px 0; font-size: 16px; }
     dialog .form .full input#f-title, dialog .form .full input#r-title { font-size: 16px; font-weight: 600; }
@@ -812,7 +820,10 @@
     <div class="form">
       <div class="full"><label for="r-title">Title</label><input type="text" id="r-title" required maxlength="1000" autocomplete="off" placeholder="Title"></div>
       <div><label for="r-date">Day</label><input type="date" id="r-date"></div>
-      <div></div>
+      <div class="pad"></div>
+      <div class="full links"><label for="r-task">◷ Linked tasks</label>
+        <span class="link-chips" id="r-task-chips"></span>
+        <select id="r-task" onchange="linkRemDlgTask(this.value)"></select></div>
       <div class="full"><label for="r-notes">Notes</label><textarea id="r-notes" maxlength="8000" placeholder="Notes"></textarea></div>
     </div>
     <div class="dlg-actions">
@@ -840,6 +851,9 @@
       <div><label for="f-start">At</label><input type="time" id="f-start" step="900"></div>
       <div><label for="f-due">⚑ Deadline</label><input type="date" id="f-due"></div>
       <div class="pad"></div>
+      <div class="full links" id="f-rem-row"><label for="f-rem">🔔 Linked reminders</label>
+        <span class="link-chips" id="f-rem-chips"></span>
+        <select id="f-rem" onchange="linkDlgRem(this.value)"></select></div>
       <div class="full"><label for="f-notes">Notes</label><textarea id="f-notes" maxlength="8000" placeholder="Notes"></textarea></div>
     </div>
     <details id="f-paper-box" class="paper-box">
@@ -962,10 +976,11 @@ function toast(msg, opts) {
   $('toast-msg').textContent = msg;
   t.className = 'toast show' + (o.bad ? ' bad' : '');
   const u = $('toast-undo');
-  u.hidden = !o.undo;
-  u.onclick = () => { t.className = 'toast'; undo(); };
+  u.hidden = !o.undo && !o.action;
+  u.textContent = o.action ? o.action.label : 'Undo';
+  u.onclick = () => { t.className = 'toast'; if (o.action) o.action.fn(); else undo(); };
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { t.className = 'toast'; }, o.undo ? 6000 : 3500);
+  toast.timer = setTimeout(() => { t.className = 'toast'; }, o.undo || o.action ? 8000 : 3500);
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -987,6 +1002,7 @@ async function load() {
     loadCalendar();
     loadGoogle();
     loadExams();
+    if (!reminders && data.settings.remindersList) loadReminders();
   } catch (e) { toast('Could not load: ' + e.message, { bad: true }); }
 }
 
@@ -1060,9 +1076,17 @@ async function undo() {
   } catch (e) { toast('Could not undo: ' + e.message, { bad: true }); load(); }
 }
 
-function toggleDone(id) {
+async function toggleDone(id) {
   const t = taskById(id);
-  if (t) updateTask(id, { done: !t.done }, t.done ? 'Marked not done' : 'Done');
+  if (!t) return;
+  const wasDone = t.done;
+  await updateTask(id, { done: !wasDone }, wasDone ? 'Marked not done' : 'Done');
+  // Done, and a reminder linked to it is still open: offer to tick it off too.
+  const open = wasDone ? [] : linkedReminders(t).filter(r => !r.done);
+  if (open.length && t.done) {
+    toast(`Done. Tick off "${trunc(open[0].title, 40)}"${open.length > 1 ? ` and ${open.length - 1} more` : ''} too?`, { action: {
+      label: 'Tick off', fn: async () => { for (const r of open) await putReminder(r.id, { done: true }, 'Reminder ticked off'); } } });
+  }
 }
 
 async function deleteTask(id) {
@@ -1924,6 +1948,8 @@ function openTask(id, preset) {
   for (const n of names) ex.append(new Option(n, n));
   ex.value = t.exam || '';
   $('f-paper-box').open = !!id && P.isPaper(t);
+  dlgRems = [...(t.reminders || [])]; renderDlgRems();
+  if (!reminders && data.settings.remindersList) loadReminders().then(() => { if ($('task-dlg').open) renderDlgRems(); });
   $('dlg-delete').hidden = !id;
   $('dlg-split').hidden = !id || t.minutes < 30;
   const parts = id ? P.partsOf(t, data.tasks) : [];
@@ -1931,7 +1957,7 @@ function openTask(id, preset) {
   $('dlg-merge').textContent = `Merge ${parts.length} parts`;
   $('task-dlg').showModal();
   // On a phone, only a new task opens the keyboard; editing one shows the sheet first.
-  if (!id || !isPhone()) $('f-title').focus();
+  if (!id || !isPhone()) $('f-title').focus(); else document.activeElement.blur();
 }
 function closeDlg() { $('task-dlg').close(); }
 
@@ -1945,6 +1971,7 @@ async function saveTaskForm(e) {
     paper: { yes: true, no: false }[$('f-paper').value] ?? null,
     year: $('f-year').value ? Number($('f-year').value) : null,
     exam: $('f-exam').value || null,
+    reminders: dlgRems,
   };
   if (fields.start !== null && !fields.date) { toast('Pick a day for that time', { bad: true }); return false; }
   try {
@@ -2207,6 +2234,10 @@ function taskRow(t, when, pickable) {
   if (s) meta.append(el('span', 'pill s' + s.colour, s.name), document.createTextNode(' '));
   meta.append(el('span', 'nw', P.fmtLength(t.minutes)));
   paperMeta(t, meta);
+  for (const r of linkedReminders(t)) {
+    const pl = el('span', 'pill rem-pill' + (r.done ? ' off' : ''), '🔔 ' + trunc(r.title, 36));
+    pl.title = 'Linked reminder: ' + r.title; meta.append(document.createTextNode(' '), pl);
+  }
   tt.append(el('div', '', t.title), meta);
   r.append(c, tt, when instanceof Node ? when : el('div', 'when', when));
   return r;
@@ -2544,7 +2575,57 @@ async function loadReminders() {
   try { reminders = await api('GET', '/api/reminders'); }
   catch (e) { reminders = { error: e.message }; }
   renderReminders();
+  if (data && data.tasks.some(t => t.reminders)) { renderToday(); renderTasks(); }
 }
+// Links between tasks and reminders (kept on the task, as reminder ids).
+const trunc = (s, n) => (s = String(s || '')).length > n ? s.slice(0, n - 1) + '…' : s;
+function linkedReminders(t) {
+  const items = reminders && reminders.items || [];
+  return (t.reminders || []).map(id => items.find(r => r.id === id)).filter(Boolean);
+}
+function tasksLinkedTo(remId) { return data.tasks.filter(t => (t.reminders || []).includes(remId)); }
+const openReminders = () => (reminders && reminders.items || []).filter(r => !r.done);
+
+// Task sheet: the reminders this task is linked to.
+let dlgRems = [];
+function renderDlgRems() {
+  const box = $('f-rem-chips'); box.innerHTML = '';
+  const items = reminders && reminders.items || [];
+  for (const id of dlgRems) {
+    const r = items.find(x => x.id === id);
+    const c = el('span', 'pill rem-pill' + (r && !r.done ? '' : ' off'), '🔔 ' + (r ? trunc(r.title, 50) : 'a reminder no longer on the list'));
+    const x = el('button', 'pill-x', '×'); x.type = 'button'; x.title = 'Unlink'; x.setAttribute('aria-label', 'Unlink this reminder');
+    x.onclick = () => { dlgRems = dlgRems.filter(y => y !== id); renderDlgRems(); };
+    c.append(x); box.append(c);
+  }
+  const sel = $('f-rem'); sel.innerHTML = '';
+  const choices = openReminders().filter(r => !dlgRems.includes(r.id));
+  sel.append(new Option(reminders && reminders.items ? (choices.length ? 'Link a reminder…' : 'No other open reminders') : 'Reminders not loaded', ''));
+  for (const r of choices) sel.append(new Option(trunc(r.title, 60) + (r.date ? ` (${fmtShortDay(r.date)})` : ''), r.id));
+  sel.disabled = !choices.length;
+  $('f-rem-row').hidden = !(data.settings && data.settings.remindersList);
+}
+function linkDlgRem(id) { if (id && !dlgRems.includes(id)) dlgRems.push(id); renderDlgRems(); }
+
+// Reminder sheet: the tasks linked to this reminder.
+let remDlgTasks = [];
+function renderRemDlgTasks() {
+  const box = $('r-task-chips'); box.innerHTML = '';
+  for (const id of remDlgTasks) {
+    const t = taskById(id); if (!t) continue;
+    const c = el('span', 'pill task-pill' + (t.done ? ' off' : ''), (t.done ? '✓ ' : '◷ ') + trunc(t.title, 50));
+    const x = el('button', 'pill-x', '×'); x.type = 'button'; x.title = 'Unlink'; x.setAttribute('aria-label', 'Unlink this task');
+    x.onclick = () => { remDlgTasks = remDlgTasks.filter(y => y !== id); renderRemDlgTasks(); };
+    c.append(x); box.append(c);
+  }
+  const sel = $('r-task'); sel.innerHTML = '';
+  const choices = data.tasks.filter(t => !t.done && !remDlgTasks.includes(t.id))
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title));
+  sel.append(new Option(choices.length ? 'Link a task…' : 'No other open tasks', ''));
+  for (const t of choices) sel.append(new Option(trunc(t.title, 60) + (t.date ? ` (${fmtShortDay(t.date)})` : ''), t.id));
+  sel.disabled = !choices.length;
+}
+function linkRemDlgTask(id) { if (id && !remDlgTasks.includes(id)) remDlgTasks.push(id); renderRemDlgTasks(); }
 function renderReminders() {
   const box = $('rem-list'); box.innerHTML = '';
   const r = reminders;
@@ -2580,10 +2661,26 @@ function reminderRow(i) {
   const r = el('div', 'row' + (i.done ? ' done' : ''));
   const c = el('button', 'check' + (i.done ? ' on' : ''), i.done ? '✓' : '');
   c.setAttribute('aria-label', i.done ? 'Mark not done' : 'Mark done');
-  c.onclick = () => putReminder(i.id, { done: !i.done }, i.done ? 'Back on the list' : 'Done');
+  c.onclick = async () => {
+    const nowDone = !i.done;
+    await putReminder(i.id, { done: nowDone }, nowDone ? 'Done' : 'Back on the list');
+    const open = nowDone ? tasksLinkedTo(i.id).filter(t => !t.done) : [];
+    if (open.length) toast(`Done. Mark "${trunc(open[0].title, 40)}"${open.length > 1 ? ` and ${open.length - 1} more` : ''} done too?`, { action: {
+      label: 'Mark done', fn: () => { for (const t of open) updateTask(t.id, { done: true }, 'Task done'); } } });
+  };
   const tt = el('div', 'tt'); tt.onclick = () => openReminder(i.id);
   tt.append(el('div', '', i.title || '(No title)'));
   if (i.notes) tt.append(el('div', 'notes', i.notes));
+  const linked = tasksLinkedTo(i.id);
+  if (linked.length) {
+    const m = el('div', 'meta');
+    for (const t of linked) {
+      const pl = el('button', 'pill task-pill' + (t.done ? ' off' : ''), (t.done ? '✓ ' : '◷ ') + trunc(t.title, 40));
+      pl.title = 'Linked task: open it'; pl.onclick = e => { e.stopPropagation(); openTask(t.id); };
+      m.append(pl, document.createTextNode(' '));
+    }
+    tt.append(m);
+  }
   r.append(c, tt);
   return r;
 }
@@ -2609,12 +2706,19 @@ function openReminder(id) {
   if (!i) return;
   remEditId = id;
   $('r-title').value = i.title; $('r-date').value = i.date || ''; $('r-notes').value = i.notes || '';
-  $('rem-dlg').showModal(); $('r-title').focus();
+  remDlgTasks = tasksLinkedTo(id).map(t => t.id); renderRemDlgTasks();
+  $('rem-dlg').showModal(); if (!isPhone()) $('r-title').focus(); else document.activeElement.blur();
 }
 function saveReminderForm(e) {
   e.preventDefault();
   $('rem-dlg').close();
-  putReminder(remEditId, { title: $('r-title').value, notes: $('r-notes').value, date: $('r-date').value || null });
+  const rid = remEditId;
+  // Link and unlink tasks: the link lives on the task.
+  for (const t of data.tasks) {
+    const has = (t.reminders || []).includes(rid), want = remDlgTasks.includes(t.id);
+    if (has !== want) updateTask(t.id, { reminders: want ? [...(t.reminders || []), rid] : t.reminders.filter(x => x !== rid) });
+  }
+  putReminder(rid, { title: $('r-title').value, notes: $('r-notes').value, date: $('r-date').value || null });
   return false;
 }
 async function deleteReminderFromDlg() {

@@ -444,6 +444,13 @@ and Google keeps that date until you plan the task, when it becomes the planned 
 own list: the Reminders page shows its open ones by day, adds, ticks off, edits and deletes
 them in Google, and keeps nothing of its own.
 
+A task can be **linked** to open reminders (say "Ask about question 3" with the problem
+sheet it is about): pick them under *🔔 Linked reminders* in the task sheet, or the tasks
+under *◷ Linked tasks* in the reminder sheet. The link is kept on the task here, as the
+reminder's Google id (`reminders` in the task), so Google is not changed. Each side shows
+the other as a chip; ticking off a task with an open linked reminder offers **Tick off**
+for the reminder too, and the other way round. Merging split parts keeps every link.
+
 ## Files
 
 | File | Purpose |
@@ -514,6 +521,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.8.3 — 2026-12-04
+- Tasks and reminders can be linked: **🔔 Linked reminders** in the task sheet, **◷ Linked
+  tasks** in the reminder sheet. Each shows the other as a chip in its list. Ticking one off
+  offers to tick off what it is linked to as well.
 
 ### v0.8.2 — 2026-12-04
 - No more squeezed titles: a task's date chips sit beside its title only when there is room,

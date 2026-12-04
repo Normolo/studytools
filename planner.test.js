@@ -186,3 +186,11 @@ test('split parts are found and merge back into part 1', () => {
   // Late in the day: the start moves back so it still ends by midnight.
   assert.strictEqual(P.mergeTasks([{ ...ts[0], start: 22 * 60 }, ts[1]]).keep.start, 24 * 60 - 150);
 });
+
+test('a task keeps the reminders it is linked to', () => {
+  const t = P.sanitizeTask({ title: 'Sheet', reminders: ['abc_1-X', 'abc_1-X', 'bad id!', 7] }, null);
+  assert.deepStrictEqual(t.reminders, ['abc_1-X']);
+  assert.strictEqual('reminders' in P.sanitizeTask({ reminders: [] }, t), false, 'an empty list unlinks');
+  const m = P.mergeTasks([{ id: 'a', title: 'S (part 1)', minutes: 30, reminders: ['r1'] }, { id: 'b', title: 'S (part 2)', minutes: 30, reminders: ['r2', 'r1'] }]);
+  assert.deepStrictEqual(m.keep.reminders, ['r1', 'r2']);
+});

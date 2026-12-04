@@ -92,6 +92,12 @@
       else if (Number.isInteger(input.year) && input.year >= 1950 && input.year <= 2100) t.year = input.year;
       else throw new Error('The year is not a year');
     }
+    // Reminders it is linked to: ids of items on the Google reminders list.
+    if (has('reminders')) {
+      const ids = Array.isArray(input.reminders)
+        ? [...new Set(input.reminders.filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(x)))].slice(0, 10) : [];
+      if (ids.length) t.reminders = ids; else delete t.reminders;
+    }
     if (has('exam')) {
       if (typeof input.exam === 'string' && input.exam.trim()) t.exam = input.exam.trim().slice(0, 200); else delete t.exam;
     }
@@ -150,6 +156,8 @@
       start: keep.date ? keep.start : planned ? planned.start : null,
       done: tasks.every(t => t.done),
     };
+    const rems = [...new Set(tasks.flatMap(t => t.reminders || []))];
+    if (rems.length) merged.reminders = rems.slice(0, 10); else delete merged.reminders;
     if (merged.start !== null && merged.start + minutes > 24 * 60) merged.start = Math.max(0, 24 * 60 - minutes);
     return { keep: merged, drop: rest.map(t => t.id) };
   }
