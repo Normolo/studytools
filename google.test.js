@@ -208,6 +208,27 @@ test('calendar: a calendar unticked in Settings is left out', async () => {
   await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ calendarChoice: {} }) });
 });
 
+test('a network failure reaching Google is tried again, then named', async () => {
+  const real = global.fetch;
+  let fails = 2, calls = 0;
+  const boom = () => new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND', hostname: 'www.googleapis.com' }) });
+  global.fetch = async (url, init) => {
+    if (String(url).startsWith(base)) return real(url, init);
+    calls++;
+    if (fails-- > 0) throw boom();
+    return real(url, init);
+  };
+  try {
+    let c = await (await real(base + '/api/calendar?from=2026-11-30&days=7&fresh=1')).json();
+    assert.ok(!c.error, 'it got through on the third try');
+    assert.ok(c.events.some(e => e.title === 'Lecture'));
+    fails = 99;
+    c = await (await real(base + '/api/calendar?from=2026-11-30&days=7&fresh=1')).json();
+    assert.match(c.error, /could not be reached from the server \(ENOTFOUND www\.googleapis\.com\)/);
+    assert.ok(!c.needsReconnect, 'a network failure never asks for a new sign-in');
+  } finally { global.fetch = real; }
+});
+
 test('an expired access token is refreshed once, even for parallel calls', async () => {
   const s = JSON.parse(fs.readFileSync(storeFile(), 'utf8'));
   fs.writeFileSync(storeFile(), JSON.stringify({ ...s, expiresAt: Date.now() - 1000 }), { mode: 0o600 });

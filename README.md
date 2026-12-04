@@ -515,6 +515,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.8.1 — 2026-12-04
+- A failed connection to Google ("fetch failed") is tried again twice before the page hears
+  of it, and when it still fails it says why (for example `ENOTFOUND www.googleapis.com`).
+  Only reads, deletes and token refreshes are retried, so a task is never created twice.
+
 ### v0.8.0 — 2026-12-04
 - Notifications (Web Push, no new dependencies): every morning today's and tomorrow's plan
   with deadlines and the next exam, a reminder before each planned session, and an evening

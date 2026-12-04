@@ -91,11 +91,29 @@ function authUrl(email) {
   return ENDPOINTS.auth + '?' + q;
 }
 
-async function postForm(url, form) {
-  const r = await fetch(url, {
+// fetch, with a network failure ("fetch failed": DNS, a dropped connection,
+// a timeout) tried again twice, and named by its cause when it still fails.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function netFetch(url, init, tries) {
+  for (let i = 0; ; i++) {
+    try { return await fetch(url, init()); }
+    catch (e) {
+      if (i + 1 >= (tries || 3)) {
+        const c = e.cause || {};
+        const why = c.code || (e.name === 'TimeoutError' ? 'no answer within 15 s' : c.message || e.message);
+        throw Object.assign(new Error(`Google could not be reached from the server (${why}${c.hostname ? ' ' + c.hostname : ''})`),
+          { network: true });
+      }
+      await sleep(500 * 3 ** i);
+    }
+  }
+}
+
+async function postForm(url, form, tries) {
+  const r = await netFetch(url, () => ({
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(form), signal: AbortSignal.timeout(15000),
-  });
+  }), tries || 1);
   let body = {};
   try { body = await r.json(); } catch { /* not JSON */ }
   return { ok: r.ok, status: r.status, body };
@@ -150,7 +168,7 @@ async function accessToken() {
       const c = config();
       const r = await postForm(ENDPOINTS.token, {
         client_id: c.id, client_secret: c.secret, refresh_token: s.refreshToken, grant_type: 'refresh_token',
-      });
+      }, 3);   // a refresh can safely be asked for again
       if (!r.ok || !r.body.access_token) {
         if (r.body.error === 'invalid_grant') {
           writeStore({ ...s, accessToken: null, needsReconnect: true });
@@ -195,11 +213,13 @@ function status() {
 async function gfetch(api, pathAndQuery, opts) {
   const o = opts || {};
   const token = await accessToken();
-  const r = await fetch(ENDPOINTS[api] + pathAndQuery, {
-    method: o.method || 'GET',
+  // Only a read or a delete is tried again: a POST that got through once must not make a second task.
+  const method = o.method || 'GET';
+  const r = await netFetch(ENDPOINTS[api] + pathAndQuery, () => ({
+    method,
     headers: { Authorization: 'Bearer ' + token, ...(o.body ? { 'Content-Type': 'application/json' } : {}) },
     body: o.body ? JSON.stringify(o.body) : undefined, signal: AbortSignal.timeout(15000),
-  });
+  }), ['GET', 'DELETE'].includes(method) ? 3 : 1);
   let body = {};
   try { body = await r.json(); } catch { /* not JSON, or empty (a delete) */ }
   if (!r.ok) {
