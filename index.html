@@ -481,6 +481,11 @@
   .settings { display: grid; gap: 16px; max-width: 720px; }
   .settings .card h3 { color: var(--text); font-size: 15px; }
   .srow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0; }
+  @media (max-width: 720px) { .srow > label:first-child { min-width: 0; flex: 1 1 100%; } }
+  .tick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+  .srow > label.tick:first-child { color: var(--text); font-size: 14px; flex: 1 1 auto; }
+  .tick input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .pill-x { background: none; border: none; color: inherit; cursor: pointer; font-size: 12px; padding: 0 0 0 2px; }
   .srow > label:first-child { min-width: 170px; color: var(--muted); font-size: 13px; }
   .srow select { width: auto; }
   .status-pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: var(--ds-radius-pill);
@@ -756,6 +761,23 @@
       <div class="srow"><label for="s-plan-break">Break between sessions</label>
         <select id="s-plan-break" onchange="saveSettings({ planBreak: Number(this.value) })"></select></div>
       <p class="hint">Auto-plan on the Week page only suggests: nothing is booked until you press Accept. The study cap counts what is already planned that day, so a busy day gets less or nothing.</p>
+    </div>
+    <div class="card" id="notifications">
+      <h3>Notifications</h3>
+      <div id="push-device"><p class="hint">Checking…</p></div>
+      <div class="srow"><label for="s-n-morning">Today and tomorrow, every morning at</label>
+        <select id="s-n-morning" onchange="saveSettings({ notifyMorning: numOrNull(this.value) })"></select></div>
+      <div class="srow"><label for="s-n-before">Before each planned session</label>
+        <select id="s-n-before" onchange="saveSettings({ notifyBefore: numOrNull(this.value) })"></select></div>
+      <div class="srow"><label for="s-n-evening">Sessions not done, in the evening at</label>
+        <select id="s-n-evening" onchange="saveSettings({ notifyEvening: numOrNull(this.value) })"></select></div>
+      <div class="srow"><label class="tick"><input type="checkbox" id="s-n-deadlines" onchange="saveSettings({ notifyDeadlines: this.checked })"> Morning one lists deadlines today and tomorrow</label></div>
+      <div class="srow"><label class="tick"><input type="checkbox" id="s-n-exams" onchange="saveSettings({ notifyExams: this.checked })"> Morning one counts down to the next exam</label></div>
+      <div class="srow"><label for="s-quiet-from">Quiet hours</label>
+        <select id="s-quiet-from" onchange="saveSettings({ quietFrom: Number(this.value) })" aria-label="From"></select>
+        <span class="muted">to</span>
+        <select id="s-quiet-to" onchange="saveSettings({ quietTo: Number(this.value) })" aria-label="To"></select></div>
+      <p class="hint">These apply to every device that has notifications on. Nothing is sent in quiet hours, and it isn't sent later either.</p>
     </div>
     <div class="card">
       <h3>Google account</h3>
@@ -1111,6 +1133,7 @@ function showPanel(name) {
   if (name === 'week') { renderWeek(); scrollToWork(); }
   if (name === 'reminders') loadReminders();
   if (name === 'exams') loadExams();
+  if (name === 'settings') renderPush();
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -2612,6 +2635,91 @@ function googleReturn() {
   setTimeout(() => toast(say[0], { bad: !!say[1] }), 300);
 }
 
+// ── Notifications: this device's Web Push subscription ──
+const numOrNull = v => v === '' ? null : Number(v);
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let pushInfo = null, swReg = null;
+async function pushSetup() {
+  if (!('serviceWorker' in navigator)) return;
+  try { swReg = await navigator.serviceWorker.register('/sw.js'); } catch (e) { console.warn('service worker', e); }
+  updateBadge();
+}
+async function mySubscription() {
+  if (!swReg || !('pushManager' in swReg)) return null;
+  try { return await swReg.pushManager.getSubscription(); } catch { return null; }
+}
+async function renderPush() {
+  const box = $('push-device');
+  try { pushInfo = await api('GET', '/api/push'); } catch (e) { box.innerHTML = ''; box.append(el('p', 'hint bad', 'Could not check: ' + e.message)); return; }
+  const sub = await mySubscription();
+  const mine = sub && pushInfo.devices.find(x => x.endpoint === sub.endpoint);
+  box.innerHTML = '';
+  const row = el('div', 'srow');
+  const B = (label, fn, cls) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.onclick = fn; row.append(b); };
+  if (!pushSupported()) {
+    box.append(el('p', 'hint', isIOS() && !isStandalone()
+      ? 'On iPhone, notifications work in the home-screen app: in Safari tap Share, then Add to Home Screen, open Studytools from there and come back here.'
+      : 'This browser cannot get notifications.'));
+  } else if (Notification.permission === 'denied') {
+    box.append(el('p', 'hint', isIOS() ? 'Notifications are blocked for Studytools: allow them in the iPhone Settings app, Notifications, Studytools.'
+      : 'Notifications are blocked for this site in the browser settings.'));
+  } else if (mine) {
+    row.append(el('span', '', `On for this ${mine.label}`));
+    B('Send a test', () => pushTest(mine.id)); B('Turn off', () => pushOff(mine.id, sub), 'danger');
+  } else {
+    row.append(el('span', 'muted', 'Off on this device'));
+    B('Turn on notifications', pushOn, 'primary');
+  }
+  if (row.childNodes.length) box.append(row);
+  const others = pushInfo.devices.filter(x => !mine || x.id !== mine.id);
+  if (others.length) {
+    const o = el('div', 'srow');
+    o.append(el('span', 'muted', 'Also on: '));
+    for (const x of others) {
+      const c = el('span', 'pill', x.label + ' ');
+      const rm = el('button', 'pill-x', '×'); rm.title = 'Stop notifications to this device'; rm.onclick = () => pushOff(x.id);
+      c.append(rm); o.append(c);
+    }
+    box.append(o);
+  }
+  if (pushInfo.last && pushInfo.last.error) box.append(el('p', 'hint bad', 'Last one not delivered: ' + pushInfo.last.error));
+}
+async function pushOn() {
+  try {
+    if (!swReg) await pushSetup();
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notifications were not allowed', { bad: true }); return renderPush(); }
+    const key = Uint8Array.from(atob(pushInfo.publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    let sub = await swReg.pushManager.getSubscription();
+    if (sub) { try { await sub.unsubscribe(); } catch {} }
+    sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    await api('POST', '/api/push/subscribe', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    toast('Notifications on for this device');
+    updateBadge();
+  } catch (e) { toast('Not turned on: ' + e.message, { bad: true }); }
+  renderPush();
+}
+async function pushOff(id, sub) {
+  try {
+    await api('DELETE', '/api/push/devices/' + id);
+    if (sub) await sub.unsubscribe().catch(() => {});
+    toast('Notifications off for that device');
+  } catch (e) { toast('Not turned off: ' + e.message, { bad: true }); }
+  renderPush();
+}
+async function pushTest(id) {
+  try { await api('POST', '/api/push/test', { id }); toast('Sent. It should arrive in a few seconds.'); }
+  catch (e) { toast('Not sent: ' + e.message, { bad: true }); }
+}
+// The home-screen icon shows how many sessions today are still open.
+function updateBadge() {
+  if (!('setAppBadge' in navigator) || !data || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const n = data.tasks.filter(t => !t.done && t.date === todayStr()).length;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+
 function renderSettings() {
   $('s-week-start').value = String(data.settings.weekStartsOn ?? 1);
   $('s-buffer').value = String(buffer());
@@ -2623,6 +2731,15 @@ function renderSettings() {
   fill('s-plan-from', hrs.filter(h => h[1] < 1440), st.planFrom ?? 540);
   fill('s-plan-to', hrs.filter(h => h[1] > 360), st.planTo ?? 1200);
   fill('s-plan-break', [['None', 0], ['5 minutes', 5], ['10 minutes', 10], ['15 minutes', 15], ['30 minutes', 30]], st.planBreak ?? 15);
+  const times = []; for (let m = 5 * 60; m <= 23 * 60 + 30; m += 30) times.push([P.fmtTime(m), m]);
+  fill('s-n-morning', [['Off', ''], ...times.filter(t => t[1] <= 12 * 60)], st.notifyMorning ?? '');
+  fill('s-n-before', [['Off', ''], ['At the start', 0], ['5 minutes', 5], ['10 minutes', 10], ['15 minutes', 15], ['30 minutes', 30], ['1 hour', 60]], st.notifyBefore ?? '');
+  fill('s-n-evening', [['Off', ''], ...times.filter(t => t[1] >= 17 * 60)], st.notifyEvening ?? '');
+  $('s-n-deadlines').checked = st.notifyDeadlines !== false;
+  $('s-n-exams').checked = st.notifyExams !== false;
+  const allDay = []; for (let m = 0; m < 1440; m += 30) allDay.push([P.fmtTime(m), m]);
+  fill('s-quiet-from', allDay, st.quietFrom ?? 1380);
+  fill('s-quiet-to', allDay, st.quietTo ?? 420);
   $('s-sample-cal').value = data.settings.sampleCalendar === false ? 'off' : 'on';
   $('s-sample-row').hidden = !!(google && google.connected && google.calendarAccess);
   const hasSample = data.tasks.some(t => t.sample);
@@ -2640,6 +2757,7 @@ function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
   renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderSubjects(); renderSettings();
+  updateBadge();
 }
 
 // Other tabs and devices: re-fetch when the server says something changed
@@ -2657,6 +2775,7 @@ window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', ()
 showPanel(location.hash.slice(1) || 'week');
 googleReturn();
 load();
+pushSetup().then(() => { if ($('panel-settings').classList.contains('active')) renderPush(); });
 // Pick up calendar changes made in Google: every 5 minutes, and on coming back to the tab.
 setInterval(() => { if (!drag && !document.hidden) loadCalendar(true); }, 5 * 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag) loadCalendar(true); });

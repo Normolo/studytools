@@ -396,6 +396,32 @@ Not yet: re-planning by itself when you skip or move a session.
 - Studytools doesn't plan papers by itself: you drag them onto the week, or pick one to see
   suggested slots.
 
+## Notifications
+
+Studytools sends real notifications to the iPhone home-screen app (iOS 16.4 or later) and to
+desktop browsers, with Web Push. Turn them on in **Settings → Notifications** on each device:
+on iPhone, open Studytools from the home screen first (Safari itself cannot get them), tap
+**Turn on notifications** and allow them. **Send a test** checks the whole path.
+
+| Notification | When (Settings) | What it says |
+|---|---|---|
+| Morning plan | every morning, 7:00 by default | today's and tomorrow's sessions with their times and total, deadlines today and tomorrow, the next exam within two weeks |
+| Before a session | 10 minutes before each planned session | its title, time, length and deadline |
+| Evening check | 21:00 | today's sessions not marked done, if there are any |
+
+Each can be turned off. Quiet hours (23:00 to 7:00) hold everything back, and what falls in
+them is not sent later. The home-screen icon's badge shows today's open sessions.
+
+How it works: bc9 makes a key pair once (`push.json` in the data folder, 0600, together
+with the devices that turned notifications on) and every half minute checks what is due.
+Each notice is sent once, and only within its window, so a restart never repeats one or
+sends it hours late. It goes out through the device's push service (Apple's for an
+iPhone), so it arrives off the tailnet too; tapping it opens the app, which needs the
+tailnet. bc9 needs outbound HTTPS to the push services. A device that has gone (app
+removed, notifications turned off) is dropped the first time its push service says so.
+Nothing to set up on bc9: `webpush.js` does the encryption with Node's own crypto, no
+packages.
+
 ## Google Tasks
 
 **Study tasks** sync both ways with the list picked in Settings, about a minute after a
@@ -426,6 +452,9 @@ them in Google, and keeps nothing of its own.
 | `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600), reading Google Calendar, the Google Tasks calls |
 | `sync.js` | Two-way sync of study tasks with a Google Tasks list (merge and runner) |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
+| `notify.js` | Which notifications are due now (morning plan, before a session, evening check, quiet hours) |
+| `webpush.js` | Web Push sending: VAPID keys, payload encryption, the device list in `push.json` |
+| `sw.js` | Service worker: shows the notifications and opens the app when one is tapped |
 | `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
 | `marked.min.js` | Markdown renderer for the docs page, vendored (no CDN) |
@@ -459,6 +488,10 @@ them in Google, and keeps nothing of its own.
 | POST | `/api/tasks/merge` | Merge `{ids}` (two or more, the first one kept) into one task; returns `{task, deleted}` |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
 | POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null). Deleting one keeps its tasks |
+| GET | `/api/push` | Notifications: `{publicKey, devices: [{id, label, added, endpoint}], last}` |
+| POST | `/api/push/subscribe` | Turn notifications on for a device: `{subscription, tz}` (the browser's push subscription and time zone) |
+| DELETE | `/api/push/devices/:id` | Turn them off for a device |
+| POST | `/api/push/test` | Send a test notification, to `{id}` or every device |
 | GET | `/api/exams?today=YYYY-MM-DD` | Exams (events called "… Exam") from 60 days before `today` to 240 after: `{demo, exams: [{id, title, name, code, date, start, end, location, calendar}]}`; sample exams until Google is connected |
 | GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Events of the shown Google calendars, per day (`start`/`end` in minutes, or `allDay`; `free` when marked free), cached for a minute (`&fresh=1` skips it). Sample events (`demo: true`) until Google is connected |
 | POST, DELETE | `/api/sample` | Add (`{today}`) or remove the sample tasks and subjects |
@@ -481,6 +514,12 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.8.0 — 2026-12-04
+- Notifications (Web Push, no new dependencies): every morning today's and tomorrow's plan
+  with deadlines and the next exam, a reminder before each planned session, and an evening
+  check of sessions not done. Settings → Notifications turns them on per device, with times,
+  quiet hours and a test button. The home-screen icon shows today's open sessions.
 
 ### v0.7.8 — 2026-12-04
 - iPhone: bottom tab bar with a More sheet, and the task and reminder dialogs open as bottom

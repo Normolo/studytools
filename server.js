@@ -10,6 +10,8 @@ const path = require('path');
 const Planner = require('./planner.js'); // pure planning logic, shared with the page
 const Google = require('./google.js');   // Google sign-in, Calendar and Tasks
 const Sync = require('./sync.js');       // two-way sync of study tasks with a Google Tasks list
+const WebPush = require('./webpush.js'); // Web Push sending (VAPID + aes128gcm), keys in DATA_DIR/push.json
+const Notify = require('./notify.js');   // which notifications are due now
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -40,6 +42,7 @@ const DATA_BAK    = DATA_FILE + '.bak';
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_SNAPSHOTS = 30;
 Google.init(DATA_DIR);                   // keeps its token in DATA_DIR/google.json (0600)
+WebPush.init(DATA_DIR);
 const HTML_FILE   = path.join(__dirname, 'index.html');
 // What deploy.sh last installed here. Absent in a checkout run by hand.
 const DEPLOYED_FILE = path.join(__dirname, 'deployed.json');
@@ -66,6 +69,13 @@ const DEFAULT_SETTINGS = {
   planFrom: 540,            // auto-plan: study hours, minutes after midnight (9:00 to 20:00)
   planTo: 1200,
   planBreak: 15,            // auto-plan: minutes between two sessions
+  notifyMorning: 420,       // notifications: today's and tomorrow's plan at 7:00 (null = off)
+  notifyBefore: 10,         // minutes before each planned session (null = off)
+  notifyEvening: 1260,      // 21:00: today's sessions not marked done (null = off)
+  notifyDeadlines: true,    // the morning notice names deadlines today and tomorrow
+  notifyExams: true,        // ... and the next exam within two weeks
+  quietFrom: 1380,          // no notifications from 23:00 to 7:00 (equal = no quiet hours)
+  quietTo: 420,
 };
 
 function freshData() {
@@ -191,6 +201,12 @@ function sanitizeSettings(input, prev) {
     int('planCap', 30, 720, 15); int('planPapers', 0, 5, 1); int('planFrom', 0, 1425, 15); int('planTo', 15, 1440, 15);
     int('planBreak', 0, 60, 5);
     if (out.planFrom >= out.planTo) { out.planFrom = prev.planFrom; out.planTo = prev.planTo; }
+    const intOrNull = (k, lo, hi, step) => {
+      if (input[k] === null) out[k] = null; else int(k, lo, hi, step);
+    };
+    intOrNull('notifyMorning', 0, 1425, 15); intOrNull('notifyBefore', 0, 120, 5); intOrNull('notifyEvening', 0, 1425, 15);
+    int('quietFrom', 0, 1425, 15); int('quietTo', 0, 1425, 15);
+    for (const k of ['notifyDeadlines', 'notifyExams']) if (typeof input[k] === 'boolean') out[k] = input[k];
   }
   return out;
 }
@@ -324,6 +340,7 @@ const STATIC_ASSETS = {
   '/manifest.webmanifest': ['application/manifest+json', 'max-age=86400'],
   '/marked.min.js':        ['text/javascript; charset=utf-8', 'max-age=86400'],
   '/planner.js':           ['text/javascript; charset=utf-8', 'no-cache'],
+  '/sw.js':                ['text/javascript; charset=utf-8', 'no-cache'],   // service worker: shows notifications
 };
 
 // ---------------------------------------------------------------------------
@@ -606,7 +623,8 @@ async function handle(req, res) {
     if (dataFault) return send(res, 500, { ok: false, error: dataFault, ...base });
     const g = Google.status();
     return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo(),
-                            google: { configured: g.configured, connected: g.connected, needsReconnect: g.needsReconnect } });
+                            google: { configured: g.configured, connected: g.connected, needsReconnect: g.needsReconnect },
+                            push: pushHealth() });
   }
 
   // ---- Google sign-in -------------------------------------------------------
@@ -878,6 +896,52 @@ async function handle(req, res) {
     return send(res, 200, { demo: true, exams: d.settings.sampleCalendar !== false ? Planner.sampleExams(today) : [] });
   }
 
+  // ---- Notifications (Web Push) ---------------------------------------------
+  if (p === '/api/push' && method === 'GET') {
+    const st = WebPush.load();
+    return send(res, 200, { publicKey: WebPush.publicKey(st), last: pushLast,
+      devices: st.devices.map(x => ({ id: x.id, label: x.label, added: x.added, endpoint: x.endpoint })) });
+  }
+  if (p === '/api/push/subscribe' && method === 'POST') {
+    const body = await readBody(req);
+    const sub = body.subscription || {};
+    const keys = sub.keys || {};
+    let ep;
+    try { ep = new URL(String(sub.endpoint || '')); } catch { ep = null; }
+    if (!ep || ep.protocol !== 'https:' || String(sub.endpoint).length > 2000) return send(res, 400, { error: 'Not a push subscription' });
+    if (!/^[A-Za-z0-9_-]{80,100}$/.test(keys.p256dh || '') || !/^[A-Za-z0-9_-]{16,32}$/.test(keys.auth || '')) {
+      return send(res, 400, { error: 'Not a push subscription' });
+    }
+    const st = WebPush.load();
+    st.devices = st.devices.filter(x => x.endpoint !== sub.endpoint);
+    const tz = typeof body.tz === 'string' && body.tz.length <= 60 ? body.tz : null;
+    const dev = { id: newId(), endpoint: sub.endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, tz,
+                  label: deviceLabel(req.headers['user-agent']), added: new Date().toISOString() };
+    st.devices.push(dev);
+    st.devices = st.devices.slice(-10);
+    WebPush.save(st);
+    log('info', `notifications turned on for ${dev.label}`);
+    return send(res, 200, { id: dev.id, label: dev.label });
+  }
+  let pm;
+  if ((pm = p.match(/^\/api\/push\/devices\/([A-Za-z0-9]+)$/)) && method === 'DELETE') {
+    const st = WebPush.load();
+    const before = st.devices.length;
+    st.devices = st.devices.filter(x => x.id !== pm[1]);
+    if (st.devices.length === before) return send(res, 404, { error: 'No such device' });
+    WebPush.save(st);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/push/test' && method === 'POST') {
+    const body = await readBody(req);
+    const st = WebPush.load();
+    const to = st.devices.filter(x => !body.id || x.id === body.id);
+    if (!to.length) return send(res, 404, { error: 'No device has notifications on' });
+    const r = await pushAll({ title: 'Studytools', body: 'Notifications are on. Your plan for today and tomorrow comes every morning.',
+                              url: '/#settings', tag: 'test' }, to.map(x => x.id));
+    return send(res, r.sent ? 200 : 502, r);
+  }
+
   // ---- Sample data ---------------------------------------------------------
   if (method === 'POST' && p === '/api/sample') {
     const body = await readBody(req);
@@ -907,6 +971,83 @@ async function handle(req, res) {
   return send(res, 404, { error: 'Not found' });
 }
 
+// ---------------------------------------------------------------------------
+// Notifications: sending, and the scheduler that decides what is due
+// ---------------------------------------------------------------------------
+let pushLast = null;   // { at, sent, failed, error } of the last send, for Settings and /healthz
+
+function deviceLabel(ua) {
+  ua = String(ua || '');
+  const what = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android'
+    : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Browser';
+  const app = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return what === 'iPhone' || what === 'iPad' || !app ? what : `${what}, ${app}`;
+}
+
+async function pushAll(message, ids) {
+  const st = WebPush.load();
+  const subject = process.env.PUBLIC_URL || 'mailto:studytools@localhost';
+  const out = { sent: 0, failed: 0, removed: 0, error: null };
+  for (const dev of st.devices.filter(x => !ids || ids.includes(x.id))) {
+    try {
+      const r = await WebPush.sendTo(st, dev, message, subject);
+      if (r.status >= 200 && r.status < 300) out.sent++;
+      else if (r.status === 404 || r.status === 410) {
+        out.removed++;
+        st.devices = st.devices.filter(x => x.id !== dev.id);
+        log('info', `notifications: ${dev.label} has gone (${r.status}), removed`);
+      } else { out.failed++; out.error = `${dev.label}: ${r.status} ${r.text.slice(0, 200)}`; }
+    } catch (e) { out.failed++; out.error = `${dev.label}: ${e.message}`; }
+  }
+  if (out.removed) WebPush.save(st);
+  if (out.error) log('warn', 'notification not delivered', out.error);
+  pushLast = { at: new Date().toISOString(), title: message.title, ...out };
+  return out;
+}
+
+function pushHealth() {
+  try {
+    const st = WebPush.load();
+    return { devices: st.devices.length, last: pushLast };
+  } catch (e) { return { devices: 0, error: e.message }; }
+}
+
+let pushBusy = false;
+async function pushTick(now) {
+  if (pushBusy) return;
+  pushBusy = true;
+  try {
+    const st = WebPush.load();
+    if (!st.devices.length) return;
+    const tz = [...st.devices].reverse().map(x => x.tz).find(Boolean) || null;
+    const d = loadData();
+    now = now || new Date();
+    let exams = null;
+    if (Notify.morningDue(now, tz, d.settings, st.sent) && d.settings.notifyExams !== false) {
+      const g = Google.status();
+      if (g.connected && g.calendarAccess) {
+        try {
+          const today = Notify.localNow(now, tz).date;
+          exams = (await Google.events(today, 15, d.settings.calendarChoice)).events.filter(e => e.exam);
+        } catch (e) { log('warn', 'notifications: exams not read', e.message); }
+      }
+    }
+    const due = Notify.dueNotices({ now, tz, settings: d.settings, tasks: d.tasks, exams, sent: st.sent });
+    if (!due.length) return;
+    for (const n of due) {
+      if (!n.skip) await pushAll(n);
+      st.sent[n.key] = now.toISOString();
+    }
+    // Forget sent keys after three days.
+    const cut = now.getTime() - 3 * 86400e3;
+    const fresh = WebPush.load();
+    fresh.sent = Object.fromEntries(Object.entries({ ...fresh.sent, ...st.sent }).filter(([, at]) => Date.parse(at) > cut));
+    WebPush.save(fresh);
+  } catch (e) {
+    log('warn', 'notifications: check failed', e.message);
+  } finally { pushBusy = false; }
+}
+
 const server = http.createServer((req, res) => {
   handle(req, res).catch(err => {
     if (res.headersSent) { res.end(); return; }
@@ -923,6 +1064,7 @@ const server = http.createServer((req, res) => {
 if (require.main === module) {
   loadData();   // log a broken data.json at startup, not at the first request
   Sync.start();
+  setInterval(() => pushTick(), 30000).unref();
   server.listen(PORT, HOST, () => {
     log('info', `Studytools v${appVersion()} at http://${HOST}:${PORT} (data in ${DATA_DIR})`);
   });
@@ -931,4 +1073,4 @@ if (require.main === module) {
 
 Sync.init({ loadData, saveData, log, newId });
 
-module.exports = { server, loadData, saveData, sanitizeSettings, DATA_DIR };
+module.exports = { server, loadData, saveData, sanitizeSettings, pushTick, DATA_DIR };

@@ -35,7 +35,7 @@ test('every static asset the server names exists, and deploy.sh installs it', ()
   const deploy = fs.readFileSync(path.join(__dirname, 'deploy.sh'), 'utf8');
   const appFiles = deploy.match(/^APP_FILES="([^"]+)"/m)[1].split(/\s+/);
   for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js', 'google.js', 'sync.js',
-                   'index.html', 'server.js', 'package.json', 'README.md']) {
+                   'webpush.js', 'notify.js', 'sw.js', 'index.html', 'server.js', 'package.json', 'README.md']) {
     assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing');
     assert.ok(appFiles.includes(f), f + ' is not in APP_FILES');
   }
@@ -53,7 +53,8 @@ test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
-    planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15 });
+    planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15,
+    notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420 });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
