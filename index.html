@@ -1417,7 +1417,7 @@ function renderWeek() {
       if (it.kind === 'ev') {
         n = el('div', 'item ev' + (it.e.free ? ' free' : '') + (it.e.exam ? ' exam' : '')); n.title = `${it.e.title} (${it.e.calendar}${it.e.free ? ', shown as free' : ''})`;
         evColour(n, it.e);
-        n.append(el('div', 't', (it.e.exam ? '★ ' : '') + it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}`));
+        n.append(el('div', 't', (it.e.exam ? '★ ' : '') + it.e.title), el('div', 'w', `${P.fmtTime(it.e.start)} to ${P.fmtTime(it.e.end)}${it.e.free ? ' · shown as free in Google' : ''}`));
       } else n = taskNode(it.t);
       place(n, it); col.append(n);
     }

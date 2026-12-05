@@ -522,6 +522,10 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.8.4 — 2026-12-05
+- An event marked *Show as: Free* in Google says so under its time on the Week page, so its
+  dashed, see-through look explains itself.
+
 ### v0.8.3 — 2026-12-04
 - Tasks and reminders can be linked: **🔔 Linked reminders** in the task sheet, **◷ Linked
   tasks** in the reminder sheet. Each shows the other as a chip in its list. Ticking one off
