@@ -451,6 +451,11 @@ reminder's Google id (`reminders` in the task), so Google is not changed. Each s
 the other as a chip; ticking off a task with an open linked reminder offers **Tick off**
 for the reminder too, and the other way round. Merging split parts keeps every link.
 
+**→ Task** on a reminder (or **Make it a task** in its sheet) moves it to your tasks: the
+task sheet opens with its title, notes and day (as the planned day), you pick the subject
+and length, and on Save the reminder is deleted from the list. Cancel changes nothing;
+Undo puts the reminder back and removes the task.
+
 ## Files
 
 | File | Purpose |
@@ -521,6 +526,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.8.5 — 2026-12-07
+- **→ Task** moves a reminder to your tasks (title, notes and day carried over, the reminder
+  removed on Save, Undo puts it back). Opening the app straight on Reminders no longer says
+  no list is linked.
 
 ### v0.8.4 — 2026-12-05
 - An event marked *Show as: Free* in Google says so under its time on the Week page, so its

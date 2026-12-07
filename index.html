@@ -489,6 +489,9 @@
   .tick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
   .srow > label.tick:first-child { color: var(--text); font-size: 14px; flex: 1 1 auto; }
   .tick input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .rem-row { flex-wrap: nowrap; }
+  .rem-row .tt { flex-basis: 0; }
+  .rem-row > .btn { flex: none; }
   .rem-pill { --c: var(--ds-yellow); }
   .task-pill { --c: var(--ds-accent); border: none; cursor: pointer; font-family: inherit; }
   .rem-pill.off, .task-pill.off { opacity: .55; text-decoration: line-through; }
@@ -830,6 +833,7 @@
       <button class="btn primary" type="submit">Save</button>
       <button class="btn" type="button" onclick="$('rem-dlg').close()">Cancel</button>
       <span class="grow"></span>
+      <button class="btn" type="button" onclick="reminderToTask(remEditId)">Make it a task</button>
       <button class="btn danger" type="button" onclick="deleteReminderFromDlg()">Delete</button>
     </div>
   </form>
@@ -1002,7 +1006,8 @@ async function load() {
     loadCalendar();
     loadGoogle();
     loadExams();
-    if (!reminders && data.settings.remindersList) loadReminders();
+    // Also when the Reminders page asked before the data was in (opened straight on #reminders).
+    if ((!reminders || reminders.unlinked) && data.settings.remindersList) loadReminders();
   } catch (e) { toast('Could not load: ' + e.message, { bad: true }); }
 }
 
@@ -1070,6 +1075,11 @@ async function undo() {
     } else if (u.kind === 'create') {
       await api('DELETE', '/api/tasks/' + u.id);
       data.tasks = data.tasks.filter(t => t.id !== u.id);
+    } else if (u.kind === 'from-reminder') {
+      await api('POST', '/api/reminders', { title: u.rem.title, notes: u.rem.notes || '', date: u.rem.date || null });
+      await api('DELETE', '/api/tasks/' + u.id);
+      data.tasks = data.tasks.filter(t => t.id !== u.id);
+      loadReminders();
     }
     render();
     toast('Undone');
@@ -1960,6 +1970,7 @@ function openTask(id, preset) {
   if (!id || !isPhone()) $('f-title').focus(); else document.activeElement.blur();
 }
 function closeDlg() { $('task-dlg').close(); }
+document.getElementById('task-dlg').addEventListener('close', () => { fromReminder = null; });
 
 async function saveTaskForm(e) {
   e.preventDefault();
@@ -1980,10 +1991,20 @@ async function saveTaskForm(e) {
     } else {
       const t = await api('POST', '/api/tasks', fields);
       data.tasks.push(t);
-      undoStack.push({ kind: 'create', id: t.id });
+      const rem = fromReminder;
       selectedId = t.date ? null : t.id;
-      render();
-      toast('Added', { undo: true });
+      if (rem) {
+        try { await api('DELETE', '/api/reminders/' + encodeURIComponent(rem.id)); }
+        catch (err) { undoStack.push({ kind: 'create', id: t.id }); render(); toast('Task added, but the reminder is still there: ' + err.message, { bad: true }); closeDlg(); return false; }
+        if (reminders && reminders.items) reminders.items = reminders.items.filter(x => x.id !== rem.id);
+        undoStack.push({ kind: 'from-reminder', id: t.id, rem });
+        render(); renderReminders(); loadReminders();
+        toast('Moved to your tasks', { undo: true });
+      } else {
+        undoStack.push({ kind: 'create', id: t.id });
+        render();
+        toast('Added', { undo: true });
+      }
     }
     closeDlg();
   } catch (err) { toast(err.message, { bad: true }); }
@@ -2658,7 +2679,7 @@ function renderReminders() {
   }
 }
 function reminderRow(i) {
-  const r = el('div', 'row' + (i.done ? ' done' : ''));
+  const r = el('div', 'row rem-row' + (i.done ? ' done' : ''));
   const c = el('button', 'check' + (i.done ? ' on' : ''), i.done ? '✓' : '');
   c.setAttribute('aria-label', i.done ? 'Mark not done' : 'Mark done');
   c.onclick = async () => {
@@ -2682,7 +2703,24 @@ function reminderRow(i) {
     tt.append(m);
   }
   r.append(c, tt);
+  if (!i.done) {
+    const mv = el('button', 'btn small', '→ Task'); mv.title = 'Make it a task: it moves to your tasks and leaves the reminders';
+    mv.onclick = e => { e.stopPropagation(); reminderToTask(i.id); };
+    r.append(mv);
+  }
   return r;
+}
+// Move a reminder to the tasks: the task sheet opens filled in from it (its day
+// becomes the planned day), and once the task is saved the reminder is deleted.
+// Cancel leaves both as they were; Undo puts the reminder back.
+let fromReminder = null;
+function reminderToTask(id) {
+  const i = reminders && reminders.items.find(x => x.id === id);
+  if (!i) return;
+  if ($('rem-dlg').open) $('rem-dlg').close();
+  openTask(null, { title: i.title, notes: i.notes || '', date: i.date || null });
+  fromReminder = i;
+  $('dlg-title').textContent = 'New task from a reminder';
 }
 async function putReminder(id, patch, label) {
   const it = reminders.items.find(x => x.id === id);
