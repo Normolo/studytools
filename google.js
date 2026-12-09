@@ -17,10 +17,12 @@ const Planner = require('./planner.js');
 const SCOPES = [
   'openid', 'email',
   'https://www.googleapis.com/auth/calendar.readonly',   // read your calendars, never change them
-  'https://www.googleapis.com/auth/tasks',                // for the Google Tasks sync (next release)
+  'https://www.googleapis.com/auth/tasks',                // the Google Tasks sync and the reminders
+  'https://www.googleapis.com/auth/calendar.events',      // only the "Study Time" events Studytools adds
 ];
 const CALENDAR_SCOPE = SCOPES[2];
 const TASKS_SCOPE = SCOPES[3];
+const EVENTS_SCOPE = SCOPES[4];
 
 // Google's addresses. Tests point these at a fake Google.
 const ENDPOINTS = {
@@ -204,6 +206,7 @@ function status() {
     needsReconnect: !!(s && s.needsReconnect), connectedAt: s ? s.connectedAt : null,
     calendarAccess: !!(s && s.scopes && s.scopes.includes(CALENDAR_SCOPE)),
     tasksAccess: !!(s && s.scopes && s.scopes.includes(TASKS_SCOPE)),
+    eventsAccess: !!(s && s.scopes && s.scopes.includes(EVENTS_SCOPE)),
   };
 }
 
@@ -253,7 +256,8 @@ async function calendars(choice) {
       page = b.nextPageToken;
     }
     return out.map(c => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, primary: !!c.primary,
-                           selected: c.selected === true, timeZone: c.timeZone || null, colour: hexColour(c.backgroundColor) }));
+                           selected: c.selected === true, timeZone: c.timeZone || null, colour: hexColour(c.backgroundColor),
+                           writable: c.accessRole === 'owner' || c.accessRole === 'writer' }));
   });
   const ch = choice || {};
   return list.map(c => ({ ...c, shown: Object.prototype.hasOwnProperty.call(ch, c.id) ? ch[c.id] === true : c.selected || c.primary }));
@@ -303,6 +307,8 @@ async function eventPalette() {
 // that one from `palette`.
 function eventPieces(ev, tz, calendarName, calendarId, colour, palette) {
   if (!ev || ev.status === 'cancelled' || !ev.start || !ev.end) return [];
+  // Studytools' own "Study Time" events: the tasks themselves are shown instead.
+  if (ev.extendedProperties && ev.extendedProperties.private && ev.extendedProperties.private.studytools) return [];
   if ((ev.attendees || []).some(a => a.self && a.responseStatus === 'declined')) return [];
   const base = { title: ev.summary || '(No title)', calendar: calendarName, free: ev.transparency === 'transparent',
                  colour: (ev.colorId && palette && palette[ev.colorId]) || colour || null };
@@ -370,6 +376,33 @@ async function events(from, days, choice) {
 }
 
 // ---------------------------------------------------------------------------
+// Study Time events: the only events Studytools writes. Each carries the
+// private property studytools=1, which is how they are found again.
+// ---------------------------------------------------------------------------
+const evPath = (cal, id) => `/calendars/${encodeURIComponent(cal)}/events${id ? '/' + encodeURIComponent(id) : ''}`;
+async function listStudyEvents(cal, timeMin, timeMax) {
+  const items = [];
+  let page = '';
+  for (let i = 0; i < 10; i++) {
+    const q = new URLSearchParams({ timeMin, timeMax, singleEvents: 'true', maxResults: '2500', privateExtendedProperty: 'studytools=1' });
+    if (page) q.set('pageToken', page);
+    const b = await gget(evPath(cal) + '?' + q);
+    items.push(...(b.items || []).filter(e => e.status !== 'cancelled'));
+    if (!b.nextPageToken) break;
+    page = b.nextPageToken;
+  }
+  return items;
+}
+const insertEvent = (cal, body) => gfetch('calendar', evPath(cal), { method: 'POST', body });
+const patchEvent = (cal, id, body) => gfetch('calendar', evPath(cal, id), { method: 'PATCH', body });
+async function deleteEvent(cal, id) {
+  try { await gfetch('calendar', evPath(cal, id), { method: 'DELETE' }); }
+  catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }   // already gone
+}
+// The events on this calendar changed: show them fresh.
+function forgetEvents() { calendarCache.clear(); }
+
+// ---------------------------------------------------------------------------
 // Google Tasks
 // ---------------------------------------------------------------------------
 // Your task lists: [{ id, name }].
@@ -414,6 +447,7 @@ function forget() { calendarCache.clear(); }
 
 module.exports = {
   SCOPES, CALLBACK_PATH, ENDPOINTS, config, init, authUrl, finishSignIn, accessToken, disconnect, status,
+  listStudyEvents, insertEvent, patchEvent, deleteEvent, forgetEvents, zoneOf,
   calendars, events, eventPieces, localParts, forget, readStore,
   taskLists, listTasks, insertTask, patchTask, deleteTask,
 };

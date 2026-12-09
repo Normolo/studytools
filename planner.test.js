@@ -194,3 +194,15 @@ test('a task keeps the reminders it is linked to', () => {
   const m = P.mergeTasks([{ id: 'a', title: 'S (part 1)', minutes: 30, reminders: ['r1'] }, { id: 'b', title: 'S (part 2)', minutes: 30, reminders: ['r2', 'r1'] }]);
   assert.deepStrictEqual(m.keep.reminders, ['r1', 'r2']);
 });
+
+test('study blocks: back-to-back tasks merge, a gap splits, untimed ones are left out', () => {
+  const ts = [
+    { id: 'a', date: '2026-12-10', start: 600, minutes: 60 }, { id: 'b', date: '2026-12-10', start: 675, minutes: 30 },
+    { id: 'c', date: '2026-12-10', start: 800, minutes: 30 }, { id: 'd', date: '2026-12-11', start: 600, minutes: 30 },
+    { id: 'e', date: '2026-12-10', start: null, minutes: 30 }, { id: 'f', date: null, start: 600, minutes: 30 },
+  ];
+  assert.deepStrictEqual(P.studyBlocks(ts).map(b => [b.date, b.start, b.end, b.tasks.map(t => t.id).join('')]),
+    [['2026-12-10', 600, 705, 'ab'], ['2026-12-10', 800, 830, 'c'], ['2026-12-11', 600, 630, 'd']]);
+  assert.strictEqual(P.studyBlocks(ts, { each: true }).length, 4);
+  assert.strictEqual(P.studyBlocks(ts, { from: '2026-12-11' }).length, 1);
+});

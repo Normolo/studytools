@@ -256,8 +256,8 @@ an installed app. (Android Chrome: **⋮ → Add to Home screen**.)
 ### 8. Connect Google
 
 Studytools signs in to your Google account to show your Google Calendar on the Week page
-(read only: it never changes your calendar), and asks for Google Tasks too, for the task
-sync that comes next. Sign-in goes through the tailnet address, so it works from any device
+(it changes nothing there but its own "Study Time" events, and those only once you turn
+them on), and asks for Google Tasks too, for the task sync and the reminders. Sign-in goes through the tailnet address, so it works from any device
 on your tailnet. About 15 minutes, once.
 
 **In Google Cloud** (console.cloud.google.com, signed in with the Google account whose
@@ -396,6 +396,23 @@ Not yet: re-planning by itself when you skip or move a session.
 - Studytools doesn't plan papers by itself: you drag them onto the week, or pick one to see
   suggested slots.
 
+## Study Time in Google Calendar
+
+Turn it on in **Settings → Google account → Study Time in Google Calendar**: pick the
+calendar (your main one, or any you can edit). From then on every task with a day and a time,
+from now to 60 days ahead, is in a **"Study Time"** event there, with the tasks and their
+times in the description, so others see you as busy and your phone's calendar shows it.
+Back-to-back tasks (15 minutes apart or less) share one event; *One per task* is the other
+choice. Moving, resizing, unplanning or deleting a task moves, resizes or removes its event
+within a few seconds (and every 5 minutes as a check). Events that already ended are left as
+a record. Turning it off, or picking another calendar, removes the upcoming ones.
+
+Studytools only ever changes its own events: each carries the private property
+`studytools=1`, which is how it finds them again, and it never shows them as calendar events
+on the Week page (the tasks are there already). It needs the
+`calendar.events` permission, so after updating, **sign in to Google again** once (the
+Settings card has the button) and tick *View and edit events on all your calendars*.
+
 ## Notifications
 
 Studytools sends real notifications to the iPhone home-screen app (iOS 16.4 or later) and to
@@ -464,6 +481,7 @@ Undo puts the reminder back and removes the task.
 | `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600), reading Google Calendar, the Google Tasks calls |
 | `sync.js` | Two-way sync of study tasks with a Google Tasks list (merge and runner) |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
+| `studycal.js` | Study Time events: blocks from planned tasks, matched to Studytools' own events and created, moved or deleted |
 | `notify.js` | Which notifications are due now (morning plan, before a session, evening check, quiet hours) |
 | `webpush.js` | Web Push sending: VAPID keys, payload encryption, the device list in `push.json` |
 | `sw.js` | Service worker: shows the notifications and opens the app when one is tapped |
@@ -526,6 +544,11 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.9.0 — 2026-12-09
+- **Study Time in Google Calendar**: planned tasks become "Study Time" events (merged blocks
+  by default) that move with them. Settings → Google account turns it on; it needs one new
+  Google sign-in for calendar event access. Studytools changes only its own events.
 
 ### v0.8.5 — 2026-12-07
 - **→ Task** moves a reminder to your tasks (title, notes and day carried over, the reminder

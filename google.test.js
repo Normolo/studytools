@@ -47,7 +47,7 @@ const fakeServer = http.createServer((req, res) => {
         const ch = crypto.createHash('sha256').update(form.get('code_verifier') || '').digest('base64url');
         if (form.get('code') !== 'good-code' || ch !== fake.challenge) return json(400, { error: 'invalid_grant' });
         return json(200, { access_token: 'at-1', refresh_token: 'rt-1', expires_in: 3599, token_type: 'Bearer',
-          scope: 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks',
+          scope: 'openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events',
           id_token: 'x.' + b64({ email: 'beva@example.com' }) + '.y' });
       }
       if (form.get('grant_type') === 'refresh_token') {
@@ -68,10 +68,23 @@ const fakeServer = http.createServer((req, res) => {
       ] });
     }
     if (u.pathname === '/calendar/v3/colors') return json(200, { event: { 11: { background: '#dc2127' }, 5: { background: 'nope' } } });
-    const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(u.pathname);
+    const m = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(u.pathname);
     if (m) {
-      assert.strictEqual(u.searchParams.get('singleEvents'), 'true');
-      return json(200, { items: EVENTS[decodeURIComponent(m[1])] || [] });
+      const cal = decodeURIComponent(m[1]), id = m[2] && decodeURIComponent(m[2]);
+      const list = EVENTS[cal] = EVENTS[cal] || [];
+      if (req.method === 'GET' && !id) {
+        assert.strictEqual(u.searchParams.get('singleEvents'), 'true');
+        const prop = u.searchParams.get('privateExtendedProperty');
+        return json(200, { items: prop ? list.filter(e => e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.studytools === '1') : list });
+      }
+      fake.eventWrites = (fake.eventWrites || 0) + 1;
+      // Google gives dateTime back with an offset; Malta is UTC+1 in December.
+      const norm = e => { for (const k of ['start', 'end']) if (e[k] && !/[+Z]/.test(e[k].dateTime.slice(19))) e[k] = { dateTime: e[k].dateTime + '+01:00', timeZone: e[k].timeZone }; return e; };
+      if (req.method === 'POST') { const e = norm({ ...JSON.parse(body), id: 'ev' + gt.next++ }); list.push(e); return json(200, e); }
+      const e = list.find(x => x.id === id);
+      if (!e) return json(404, { error: { message: 'Not found' } });
+      if (req.method === 'PATCH') { Object.assign(e, norm(JSON.parse(body))); return json(200, e); }
+      if (req.method === 'DELETE') { list.splice(list.indexOf(e), 1); res.writeHead(204); return res.end(); }
     }
     json(404, { error: { message: 'Not found' } });
   });
@@ -155,7 +168,8 @@ test('sign-in: PKCE, offline access, read-only calendar, and a 0600 token store'
   assert.strictEqual(to.searchParams.get('code_challenge_method'), 'S256');
   const scopes = to.searchParams.get('scope').split(' ');
   assert.ok(scopes.includes('https://www.googleapis.com/auth/calendar.readonly'));
-  assert.ok(!scopes.includes('https://www.googleapis.com/auth/calendar'), 'never write access to the calendar');
+  assert.ok(!scopes.includes('https://www.googleapis.com/auth/calendar'), 'never full access to the calendar');
+  assert.ok(scopes.includes('https://www.googleapis.com/auth/calendar.events'), 'events only, for Study Time');
   assert.strictEqual(cb.status, 302);
   assert.strictEqual(cb.headers.get('location'), '/?google=connected#settings');
   assert.strictEqual(fs.statSync(storeFile()).mode & 0o777, 0o600);
@@ -309,6 +323,54 @@ test('Reminders: read and written straight to their Google list', async () => {
   r = await api('GET', '/api/reminders');
   assert.ok(!r.body.items.some(i => i.id === c.body.id));
   assert.ok(!(await api('GET', '/api/data')).body.tasks.some(t => t.title === 'Ask about q2.5'), 'reminders are not study tasks');
+});
+
+test('Study Time: planned tasks become merged events, moved and removed with them', async () => {
+  const StudyCal = require('./studycal.js');
+  const { loadData, saveData } = require('./server.js');
+  const today = Google.localParts(Date.now(), 'Europe/Malta').date;
+  const tomorrow = new Date(Date.parse(today + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10);
+  const d = loadData();
+  const keepTasks = d.tasks;
+  d.tasks = [
+    { id: 's1', title: 'Rings sheet', date: tomorrow, start: 600, minutes: 60 },
+    { id: 's2', title: 'Rings PP 2024', date: tomorrow, start: 670, minutes: 120 },   // 10 min after: same block
+    { id: 's3', title: 'Signals', date: tomorrow, start: 1020, minutes: 60 },
+    { id: 's4', title: 'Unplanned', date: null, minutes: 60 },
+  ];
+  d.settings.studyCalendar = 'primary';
+  saveData(d);
+  const mine = () => EVENTS.primary.filter(e => e.extendedProperties && e.extendedProperties.private.studytools);
+  try {
+    let st = await StudyCal.run();
+    assert.strictEqual(st.ok, true, st.error);
+    assert.deepStrictEqual(mine().map(e => [e.summary, e.start.dateTime.slice(11, 16), e.end.dateTime.slice(11, 16)]),
+      [['Study Time', '10:00', '13:10'], ['Study Time', '17:00', '18:00']]);
+    assert.match(mine()[0].description, /10:00  Rings sheet · 1 h\n11:10  Rings PP 2024 · 2 h/);
+    // Not shown as calendar events: the tasks are.
+    const c = await (await get(`/api/calendar?from=${tomorrow}&days=1&fresh=1`)).json();
+    assert.ok(!c.events.some(e => e.title === 'Study Time'));
+    // Nothing changed: nothing written.
+    const w = fake.eventWrites;
+    await StudyCal.run();
+    assert.strictEqual(fake.eventWrites, w);
+    // Moved: the same event moves; one task unplanned: its block goes.
+    const ids = mine().map(e => e.id);
+    const d2 = loadData();
+    d2.tasks.find(t => t.id === 's3').start = 1080;
+    d2.tasks.find(t => t.id === 's1').date = null;
+    saveData(d2);
+    await StudyCal.run();
+    assert.deepStrictEqual(mine().map(e => [e.id, e.start.dateTime.slice(11, 16), e.end.dateTime.slice(11, 16)]),
+      [[ids[0], '11:10', '13:10'], [ids[1], '18:00', '19:00']]);
+    // Turned off: every one removed, other events untouched.
+    const others = EVENTS.primary.length - mine().length;
+    st = await StudyCal.run({ calendar: 'primary', remove: true });
+    assert.strictEqual(mine().length, 0);
+    assert.strictEqual(EVENTS.primary.length, others);
+  } finally {
+    const d3 = loadData(); d3.tasks = keepTasks; d3.settings.studyCalendar = null; saveData(d3);
+  }
 });
 
 test('disconnect forgets the token here and revokes it at Google', async () => {

@@ -2471,7 +2471,7 @@ function renderGoogle() {
     const a = el('a', 'btn' + (primary ? ' primary' : ''), label); a.href = '/auth/google'; return a;
   };
   if (!g.connected) {
-    box.append(hint('Sign in with Google to show your Google Calendar on the Week page. Studytools only reads your calendars, it never changes them. It also asks for Google Tasks, for the task sync that comes next.'));
+    box.append(hint('Sign in with Google to show your Google Calendar on the Week page. Studytools reads your calendars and only ever changes its own "Study Time" events, if you turn them on. It also asks for Google Tasks, for the task sync and the reminders.'));
     row.append(el('span', 'status-pill', 'Not connected'), connect('Connect Google', true));
     box.append(row);
     return;
@@ -2503,6 +2503,41 @@ function renderGoogle() {
   }
   box.append(h, list);
   renderGoogleTasks(box);
+  renderStudyCal(box);
+}
+
+// ── Study Time events in Settings ───────────────────────────
+function renderStudyCal(box) {
+  const g = google;
+  const h = el('h3', '', 'Study Time in Google Calendar'); h.style.marginTop = '16px';
+  box.append(h);
+  if (!g.eventsAccess) {
+    box.append(el('p', 'hint', 'Studytools can add a "Study Time" event to your calendar for the tasks you plan, and move it when you move them. Google has to allow it first: sign in again and tick "View and edit events on all your calendars". Studytools only ever changes its own Study Time events.'));
+    const a = el('a', 'btn primary', 'Sign in again to allow it'); a.href = '/auth/google'; box.append(a);
+    return;
+  }
+  const cals = (g.calendars || []).filter(c => c.writable);
+  const row = el('div', 'srow');
+  const lab = el('label', '', 'Add Study Time events to'); lab.htmlFor = 's-study-cal';
+  const sel = el('select'); sel.id = 's-study-cal';
+  sel.append(new Option('Off', ''));
+  for (const c of cals) sel.append(new Option(c.primary ? `${c.name} (main calendar)` : c.name, c.id));
+  sel.value = data.settings.studyCalendar || '';
+  sel.onchange = () => saveGoogleSetting({ studyCalendar: sel.value || null });
+  row.append(lab, sel);
+  const row2 = el('div', 'srow');
+  const lab2 = el('label', '', 'Events'); lab2.htmlFor = 's-study-mode';
+  const m = el('select'); m.id = 's-study-mode';
+  m.append(new Option('One per block of back-to-back tasks', 'merged'), new Option('One per task', 'each'));
+  m.value = data.settings.studyEvents || 'merged';
+  m.onchange = () => saveGoogleSetting({ studyEvents: m.value });
+  m.disabled = !data.settings.studyCalendar;
+  row2.append(lab2, m);
+  box.append(row, row2);
+  const st = g.studyCal || {};
+  let line = 'Every task with a day and a time, from now to 60 days ahead, is in a "Study Time" event, listed in its description. Moving, unplanning or deleting a task moves or removes the event within a few seconds. Tasks 15 minutes apart or less share one event. Turning it off removes the upcoming ones.';
+  if (data.settings.studyCalendar && st.at) line += st.ok ? ` Last checked ${new Date(st.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}: ${st.events} event${st.events === 1 ? '' : 's'}.` : ` Last try failed: ${st.error}`;
+  box.append(el('p', 'hint', line));
 }
 
 async function setCalendarShown(id, shown) {

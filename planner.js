@@ -162,6 +162,27 @@
     return { keep: merged, drop: rest.map(t => t.id) };
   }
 
+  // "Study Time" blocks for Google Calendar: every task with a day and a time,
+  // from `from` to `to`. Merged: tasks on the same day that touch, overlap or
+  // are at most `gap` minutes apart make one block. Each block lists its tasks.
+  function studyBlocks(tasks, opts) {
+    const o = opts || {};
+    const gap = Number.isInteger(o.gap) ? o.gap : 15;
+    const timed = (tasks || []).filter(t => t.date && Number.isInteger(t.start) && t.minutes > 0
+      && (!o.from || t.date >= o.from) && (!o.to || t.date <= o.to))
+      .map(t => ({ date: t.date, start: t.start, end: Math.min(24 * 60, t.start + t.minutes), tasks: [t] }))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || a.end - b.end);
+    if (o.each) return timed;
+    const out = [];
+    for (const b of timed) {
+      const last = out[out.length - 1];
+      if (last && last.date === b.date && b.start <= last.end + gap) {
+        last.end = Math.max(last.end, b.end); last.tasks.push(b.tasks[0]);
+      } else out.push({ ...b, tasks: [...b.tasks] });
+    }
+    return out;
+  }
+
   // The busy intervals of one day, [start, end) in minutes, merged and sorted:
   // calendar events (timed ones not marked free) and timed tasks, except `skipId`.
   // `buffer` minutes before and after each event count as busy too: getting
@@ -408,7 +429,7 @@
     return res;
   }
 
-  return { autoPlan, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+  return { autoPlan, studyBlocks, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,

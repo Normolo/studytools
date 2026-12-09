@@ -54,7 +54,8 @@ test('settings are saved atomically and sanitised', async () => {
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
     planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15,
-    notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420 });
+    notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420,
+    studyCalendar: null, studyEvents: 'merged' });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));

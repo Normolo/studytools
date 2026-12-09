@@ -12,6 +12,7 @@ const Google = require('./google.js');   // Google sign-in, Calendar and Tasks
 const Sync = require('./sync.js');       // two-way sync of study tasks with a Google Tasks list
 const WebPush = require('./webpush.js'); // Web Push sending (VAPID + aes128gcm), keys in DATA_DIR/push.json
 const Notify = require('./notify.js');   // which notifications are due now
+const StudyCal = require('./studycal.js'); // "Study Time" events in Google Calendar
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -76,6 +77,8 @@ const DEFAULT_SETTINGS = {
   notifyExams: true,        // ... and the next exam within two weeks
   quietFrom: 1380,          // no notifications from 23:00 to 7:00 (equal = no quiet hours)
   quietTo: 420,
+  studyCalendar: null,      // Google calendar that gets "Study Time" events for planned tasks (null = off)
+  studyEvents: 'merged',    // 'merged': back-to-back tasks make one event; 'each': one per task
 };
 
 function freshData() {
@@ -175,6 +178,9 @@ function saveData(data) {
   sseBroadcast('change', { ts: Date.now() });
 }
 
+// A change to the tasks: send it to Google Tasks, and move the Study Time events.
+function syncSoon(ms) { Sync.soon(ms); StudyCal.soon(); }
+
 function sanitizeSettings(input, prev) {
   const out = { ...prev };
   if (input && typeof input === 'object') {
@@ -207,6 +213,9 @@ function sanitizeSettings(input, prev) {
     intOrNull('notifyMorning', 0, 1425, 15); intOrNull('notifyBefore', 0, 120, 5); intOrNull('notifyEvening', 0, 1425, 15);
     int('quietFrom', 0, 1425, 15); int('quietTo', 0, 1425, 15);
     for (const k of ['notifyDeadlines', 'notifyExams']) if (typeof input[k] === 'boolean') out[k] = input[k];
+    if (input.studyCalendar === null || input.studyCalendar === '') out.studyCalendar = null;
+    else if (typeof input.studyCalendar === 'string' && input.studyCalendar.length <= 300) out.studyCalendar = input.studyCalendar;
+    if (['merged', 'each'].includes(input.studyEvents)) out.studyEvents = input.studyEvents;
   }
   return out;
 }
@@ -658,6 +667,7 @@ async function handle(req, res) {
       catch (e) { st.tasksError = e.message; }
     }
     st.sync = Sync.status();
+    st.studyCal = StudyCal.status();
     return send(res, 200, st);
   }
   if (method === 'POST' && p === '/api/google/sync') {
@@ -705,9 +715,13 @@ async function handle(req, res) {
     const body = await readBody(req);
     const d = loadData();
     const before = d.settings.tasksList;
+    const was = { cal: d.settings.studyCalendar, mode: d.settings.studyEvents };
     d.settings = sanitizeSettings(body, d.settings);
     saveData(d);
-    if (d.settings.tasksList !== before) Sync.soon(200);
+    if (d.settings.tasksList !== before) syncSoon(200);
+    // Study Time turned off or moved to another calendar: take the events off the old one.
+    if (was.cal && was.cal !== d.settings.studyCalendar) StudyCal.run({ calendar: was.cal, remove: true }).then(() => StudyCal.soon(200)).catch(() => {});
+    else if (d.settings.studyCalendar && (was.cal !== d.settings.studyCalendar || was.mode !== d.settings.studyEvents)) StudyCal.soon(200);
     return send(res, 200, d.settings);
   }
 
@@ -721,7 +735,7 @@ async function handle(req, res) {
     const task = { id: newId(), ...t, createdAt: now, updatedAt: now };
     d.tasks.push(task);
     saveData(d);
-    Sync.soon();
+    syncSoon();
     return send(res, 201, task);
   }
 
@@ -750,7 +764,7 @@ async function handle(req, res) {
       deleted.push(gone);
     }
     saveData(d);
-    Sync.soon();
+    syncSoon();
     return send(res, 200, { updated, deleted });
   }
 
@@ -775,7 +789,7 @@ async function handle(req, res) {
       deleted.push(gone);
     }
     saveData(d);
-    Sync.soon();
+    syncSoon();
     return send(res, 200, { task: d.tasks.find(t => t.id === keep.id), deleted });
   }
 
@@ -790,14 +804,14 @@ async function handle(req, res) {
       checkSubject(d, t);
       d.tasks[i] = { ...t, id: d.tasks[i].id, createdAt: d.tasks[i].createdAt, updatedAt: new Date().toISOString() };
       saveData(d);
-      Sync.soon();
+      syncSoon();
       return send(res, 200, d.tasks[i]);
     }
     if (method === 'DELETE' && !m[2]) {
       const [gone] = d.tasks.splice(i, 1);
       if (gone.gid && gone.glist) (d.gDeleted = d.gDeleted || []).push({ list: gone.glist, id: gone.gid });
       saveData(d);
-      Sync.soon();
+      syncSoon();
       return send(res, 200, gone);
     }
     if (method === 'POST' && m[2]) {
@@ -810,7 +824,7 @@ async function handle(req, res) {
       if (!nb.sample) delete nb.sample;
       d.tasks.splice(i + 1, 0, nb);
       saveData(d);
-      Sync.soon();
+      syncSoon();
       return send(res, 200, { first: d.tasks[i], second: nb });
     }
     return send(res, 405, { error: 'Method not allowed' });
@@ -1064,6 +1078,7 @@ const server = http.createServer((req, res) => {
 if (require.main === module) {
   loadData();   // log a broken data.json at startup, not at the first request
   Sync.start();
+  StudyCal.start();
   setInterval(() => pushTick(), 30000).unref();
   server.listen(PORT, HOST, () => {
     log('info', `Studytools v${appVersion()} at http://${HOST}:${PORT} (data in ${DATA_DIR})`);
@@ -1072,5 +1087,6 @@ if (require.main === module) {
 }
 
 Sync.init({ loadData, saveData, log, newId });
+StudyCal.init({ loadData, log });
 
 module.exports = { server, loadData, saveData, sanitizeSettings, pushTick, DATA_DIR };
