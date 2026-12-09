@@ -798,6 +798,10 @@
       <h3>Google account</h3>
       <div id="g-card"><p class="hint">Checking…</p></div>
     </div>
+    <div class="card" id="claude">
+      <h3>Claude connector</h3>
+      <div id="mcp-card"><p class="hint">Checking…</p></div>
+    </div>
     <div class="card">
       <h3>Trying it out</h3>
       <div class="srow" id="s-sample-row"><label for="s-sample-cal">Sample calendar events</label>
@@ -1171,7 +1175,7 @@ function showPanel(name) {
   if (name === 'week') { renderWeek(); scrollToWork(); }
   if (name === 'reminders') loadReminders();
   if (name === 'exams') loadExams();
-  if (name === 'settings') renderPush();
+  if (name === 'settings') { renderPush(); renderMcp(); }
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -2866,6 +2870,35 @@ async function renderPush() {
     box.append(o);
   }
   if (pushInfo.last && pushInfo.last.error) box.append(el('p', 'hint bad', 'Last one not delivered: ' + pushInfo.last.error));
+}
+// The Claude connector (/mcp): on or off, who is signed in, and a way to sign them out.
+async function renderMcp() {
+  const box = $('mcp-card');
+  let st;
+  try { st = await api('GET', '/api/mcp'); } catch (e) { box.innerHTML = ''; box.append(el('p', 'hint bad', 'Could not check: ' + e.message)); return; }
+  box.innerHTML = '';
+  if (!st.enabled) {
+    box.append(el('p', 'hint', `Off: ${st.why}. Set MCP_URL and MCP_PASSPHRASE in /etc/studytools/studytools.env to let Claude see and change your plan (README, Claude connector).`));
+    return;
+  }
+  const url = el('div', 'srow');
+  url.append(el('span', 'muted', 'Connector address '), el('code', '', st.url));
+  box.append(url);
+  const row = el('div', 'srow');
+  const n = (st.connections || []).length;
+  row.append(el('span', n ? '' : 'muted', n ? `Signed in: ${st.connections.map(c => c.name).join(', ')}` : 'Not connected yet'));
+  if (st.lastUsed) row.append(el('span', 'muted', ' · last used ' + new Date(st.lastUsed).toLocaleString()));
+  if (n) {
+    const b = el('button', 'btn danger', 'Sign Claude out');
+    b.onclick = async () => {
+      try { await api('POST', '/api/mcp/revoke'); toast('Claude is signed out. Connect again from Claude to use it.'); }
+      catch (e) { toast('Not signed out: ' + e.message, { bad: true }); }
+      renderMcp();
+    };
+    row.append(b);
+  }
+  box.append(row);
+  box.append(el('p', 'hint', 'In Claude: Settings, Connectors, Add custom connector, with the address above. Claude can then list, add, move and tick off tasks and reminders, and auto-plan. Calendar events stay read only.'));
 }
 async function pushOn() {
   try {

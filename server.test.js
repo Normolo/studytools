@@ -35,7 +35,7 @@ test('every static asset the server names exists, and deploy.sh installs it', ()
   const deploy = fs.readFileSync(path.join(__dirname, 'deploy.sh'), 'utf8');
   const appFiles = deploy.match(/^APP_FILES="([^"]+)"/m)[1].split(/\s+/);
   for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js', 'google.js', 'sync.js',
-                   'webpush.js', 'notify.js', 'sw.js', 'index.html', 'server.js', 'package.json', 'README.md']) {
+                   'webpush.js', 'notify.js', 'studycal.js', 'mcp.js', 'mcp-auth.js', 'sw.js', 'index.html', 'server.js', 'package.json', 'README.md']) {
     assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing');
     assert.ok(appFiles.includes(f), f + ' is not in APP_FILES');
   }

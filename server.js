@@ -13,6 +13,8 @@ const Sync = require('./sync.js');       // two-way sync of study tasks with a G
 const WebPush = require('./webpush.js'); // Web Push sending (VAPID + aes128gcm), keys in DATA_DIR/push.json
 const Notify = require('./notify.js');   // which notifications are due now
 const StudyCal = require('./studycal.js'); // "Study Time" events in Google Calendar
+const Mcp = require('./mcp.js');           // /mcp: the Claude connector (MCP server)
+const McpAuth = require('./mcp-auth.js');  // ... and its OAuth sign-in
 
 // ---------------------------------------------------------------------------
 // Logging: timestamped lines to the journal (journalctl -u studytools -f).
@@ -44,6 +46,7 @@ const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_SNAPSHOTS = 30;
 Google.init(DATA_DIR);                   // keeps its token in DATA_DIR/google.json (0600)
 WebPush.init(DATA_DIR);
+McpAuth.init(DATA_DIR, log);            // the Claude connector's sign-ins, DATA_DIR/mcp-auth.json (0600)
 const HTML_FILE   = path.join(__dirname, 'index.html');
 // What deploy.sh last installed here. Absent in a checkout run by hand.
 const DEPLOYED_FILE = path.join(__dirname, 'deployed.json');
@@ -594,6 +597,10 @@ async function handle(req, res) {
   const p      = url.pathname;
   if (p.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
 
+  // ---- The Claude connector: /mcp and its OAuth sign-in (off unless MCP_URL and MCP_PASSPHRASE are set)
+  if (await McpAuth.handle(req, res, url, method, p)) return;
+  if (await Mcp.handle(req, res, url, method, p)) return;
+
   if (method === 'GET' && p === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'Connection': 'keep-alive' });
     res.write('retry: 3000\n\n');
@@ -633,7 +640,7 @@ async function handle(req, res) {
     const g = Google.status();
     return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo(),
                             google: { configured: g.configured, connected: g.connected, needsReconnect: g.needsReconnect },
-                            push: pushHealth() });
+                            push: pushHealth(), mcp: mcpHealth() });
   }
 
   // ---- Google sign-in -------------------------------------------------------
@@ -699,6 +706,9 @@ async function handle(req, res) {
     }
     return send(res, 405, { error: 'Method not allowed' });
   }
+  if (method === 'GET' && p === '/api/mcp') return send(res, 200, McpAuth.status());
+  if (method === 'POST' && p === '/api/mcp/revoke') { McpAuth.revokeAll(); return send(res, 200, McpAuth.status()); }
+
   if (method === 'POST' && p === '/api/google/disconnect') {
     await Google.disconnect();
     log('info', 'Google disconnected');
@@ -1019,6 +1029,11 @@ async function pushAll(message, ids) {
   return out;
 }
 
+function mcpHealth() {
+  try { const st = McpAuth.status(); return { enabled: st.enabled, connections: (st.connections || []).length, lastUsed: st.lastUsed }; }
+  catch (e) { return { enabled: false, error: e.message }; }
+}
+
 function pushHealth() {
   try {
     const st = WebPush.load();
@@ -1088,5 +1103,6 @@ if (require.main === module) {
 
 Sync.init({ loadData, saveData, log, newId });
 StudyCal.init({ loadData, log });
+Mcp.init({ loadData, saveData, syncSoon, newId, log, appVersion, sanitizeReminder, sanitizeSubject, Planner, Google, Sync, WebPush });
 
 module.exports = { server, loadData, saveData, sanitizeSettings, pushTick, DATA_DIR };

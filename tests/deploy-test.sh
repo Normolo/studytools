@@ -38,7 +38,7 @@ g() { git -c user.name=test -c user.email=test@example.invalid -c init.defaultBr
 # ---------------------------------------------------------------- git side --
 
 mkdir -p "$T/dev"
-( cd "$HERE" && cp -r deploy.sh deploy systemd server.js planner.js google.js sync.js webpush.js notify.js studycal.js sw.js package.json marked.min.js index.html favicon.png apple-touch-icon.png icon-512.png manifest.webmanifest README.md "$T/dev/" )
+( cd "$HERE" && cp -r deploy.sh deploy systemd server.js planner.js google.js sync.js webpush.js notify.js studycal.js mcp.js mcp-auth.js sw.js package.json marked.min.js index.html favicon.png apple-touch-icon.png icon-512.png manifest.webmanifest README.md "$T/dev/" )
 g -C "$T/dev" init -q
 g -C "$T/dev" add -A
 g -C "$T/dev" commit -q -m "first"
@@ -151,7 +151,7 @@ dep
 is    "first deploy exits 0" "$RC" 0
 has   "creates the service user" "$(cat "$SBX/calls")" "useradd --system"
 yes   "installs the app" cmp -s "$T/checkout/server.js" "$SBX/opt/studytools/server.js"
-yes   "installs all sixteen app files" test "$(ls "$SBX/opt/studytools" | grep -c -v deployed.json)" = 16
+yes   "installs all eighteen app files" test "$(ls "$SBX/opt/studytools" | grep -c -v deployed.json)" = 18
 yes   "creates the env file from the example" cmp -s "$T/checkout/deploy/studytools.env.example" "$SBX/etc/studytools/studytools.env"
 is    "the env file is private" "$(command stat -c %a "$SBX/etc/studytools/studytools.env")" 600
 yes   "installs the app unit" cmp -s "$T/checkout/systemd/studytools.service" "$SBX/etc/systemd/system/studytools.service"

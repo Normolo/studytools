@@ -86,6 +86,7 @@ reaches bc9 by itself about a minute later.
 | 6 | Optional: show deploys on GitHub | GitHub + bc9 |
 | 7 | Optional: add it to the phone's home screen | phone |
 | 8 | Connect Google (your calendar on the Week page) | Google Cloud + bc9 + the app |
+| 9 | Optional: the Claude connector (Claude sees and changes your plan) | bc9 + Cloudflare + Claude |
 
 ### 1. Give bc9 read access to the repository
 
@@ -340,6 +341,89 @@ redirect URI on the Google client and change `PUBLIC_URL` (see step 5).
 
 ---
 
+## Claude connector
+
+Studytools is also an **MCP server**, so you can add it to Claude as a custom connector and
+say things like "push my stats revision to Thursday evening", "what's left to slot in this
+week?", "tick off the reminder about the library book" or "my exam moved, replan my papers".
+
+Claude works through the same store and checks as the page: a task it moves goes to Google
+Tasks and moves its Study Time event by itself, and the page updates live. Calendar events
+stay read only. The tools:
+
+| Tool | What it does |
+|---|---|
+| `get_overview` | Today's date and time zone, today's and tomorrow's plan, to slot in, overdue, deadlines, next exams, subjects, limits |
+| `list_tasks` | Tasks by status, days, subject or words |
+| `get_schedule` | Day by day: events, planned tasks, deadlines and free gaps (travel buffer kept clear) |
+| `create_task`, `update_task`, `delete_task` | Add; move, unplan, change or tick off; delete |
+| `split_task`, `merge_tasks` | As on the Week page |
+| `find_free_slots` | Free slots long enough for a task or a length |
+| `plan_tasks` | Auto-plan (or replan given tasks) within your limits; only a suggestion unless `apply` |
+| `list_exams`, `create_subject` | Exams from the calendar; a new subject |
+| `list_reminders`, `create_reminder`, `update_reminder`, `delete_reminder` | The reminders list in Google Tasks |
+| `sync_with_google` | Sync with Google Tasks now |
+
+**How the sign-in works.** Claude's servers call `https://study.b-borg.net/mcp`, so that
+path has to get past Cloudflare Access, which Claude cannot sign in to. The app therefore has
+its own OAuth sign-in for it: Claude registers itself, sends you to an approval page, and gets
+a token that only works on `/mcp`. The approval page stays behind Access (you sign in to
+Access as usual) and also asks for a passphrase that only bc9 knows. Only Claude's own
+redirect addresses are accepted, tokens are stored as hashes (`mcp-auth.json`, 0600), access
+tokens last an hour, and **Settings → Claude connector → Sign Claude out** revokes everything.
+With `MCP_URL` or `MCP_PASSPHRASE` unset, all of it is off (404).
+
+### 9. Optional: turn on the Claude connector
+
+1. **bc9.** Make a passphrase (`openssl rand -base64 24`) and add to
+   `/etc/studytools/studytools.env` (`sudo nano`):
+
+   ```
+   MCP_URL=https://study.b-borg.net/mcp
+   MCP_PASSPHRASE=<the passphrase>
+   ```
+
+   Then `sudo systemctl restart studytools`. Settings → Claude connector shows the address.
+   `PUBLIC_URL` (Google sign-in) stays as it is.
+
+2. **Cloudflare: let Claude through to the connector paths only.** In Zero Trust, open
+   **Access → Applications → Add an application → Self-hosted** (in the newer dashboard:
+   **Access controls → Applications**). Name it `Studytools connector`. Add these
+   destinations, all on `study.b-borg.net`, one per path:
+
+   | Path |
+   |---|
+   | `mcp` |
+   | `oauth/token` |
+   | `oauth/register` |
+   | `.well-known/oauth-protected-resource` |
+   | `.well-known/oauth-protected-resource/mcp` |
+   | `.well-known/oauth-authorization-server` |
+
+   Add one policy: action **Bypass**, include **IP ranges** = `160.79.104.0/21` (where
+   Claude's servers connect from, [Anthropic's published range](https://platform.claude.com/docs/en/api/ip-addresses)).
+   Save. Access uses the most specific match, so these paths skip the login for Claude's
+   servers only, and everything else on `study.b-borg.net`, `/oauth/authorize` included,
+   stays behind your existing `Studytools` application.
+
+   If connecting later says it cannot reach the server, check **Security → Events** for the
+   zone: Bot Fight Mode or a WAF rule may be challenging Claude. Add a WAF custom rule with
+   action **Skip** for `ip.src in {160.79.104.0/21}` and those paths.
+
+3. **Check it** on bc9: `curl -si -X POST http://127.0.0.1:8092/mcp | head -5` must answer
+   `401` with `WWW-Authenticate: Bearer resource_metadata="https://study.b-borg.net/..."`.
+   (From your own machine the address still shows the Access login: the bypass is only for
+   Claude's range.)
+
+4. **Claude.** In Claude (web or desktop): **Settings → Connectors → Add custom connector**,
+   name `Studytools`, URL `https://study.b-borg.net/mcp`, leave the OAuth fields empty, Add,
+   then **Connect**. A browser tab opens: sign in to Access if it asks, type the passphrase,
+   **Approve**. Back in Claude, turn the connector on in a chat and ask "what's on my plan
+   today?".
+
+Claude Code from your laptop does not come from that IP range, so it is not let through by
+this policy; that is on purpose.
+
 ## Auto-plan
 
 **Auto-plan** on the Week page suggests a day and time for every task still to slot in,
@@ -485,6 +569,8 @@ Undo puts the reminder back and removes the task.
 | `studycal.js` | Study Time events: blocks from planned tasks, matched to Studytools' own events and created, moved or deleted |
 | `notify.js` | Which notifications are due now (morning plan, before a session, evening check, quiet hours) |
 | `webpush.js` | Web Push sending: VAPID keys, payload encryption, the device list in `push.json` |
+| `mcp.js` | The Claude connector: `/mcp` (MCP over Streamable HTTP) and its tools |
+| `mcp-auth.js` | The connector's OAuth sign-in: metadata, registration, the approval page, tokens (`mcp-auth.json`, 0600) |
 | `sw.js` | Service worker: shows the notifications and opens the app when one is tapped |
 | `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
@@ -494,7 +580,7 @@ Undo puts the reminder back and removes the task.
 | `deploy/` | The root runner, the unprivileged watcher, the GitHub reporter, and env file templates |
 | `systemd/` | The app's unit, and the runner's and watcher's units |
 | `design/` | The shared design language from Normolo/design-system, and its checks |
-| `planner.test.js`, `server.test.js`, `google.test.js`, `sync.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
+| `planner.test.js`, `server.test.js`, `google.test.js`, `sync.test.js`, `mcp.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
 
 ## API
 
@@ -502,7 +588,7 @@ Undo puts the reminder back and removes the task.
 |---|---|---|
 | GET | `/` | The page |
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
-| GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}}`; `500 {ok:false}` when `data.json` is unreadable |
+| GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}, push, mcp: {enabled, connections, lastUsed}}`; `500 {ok:false}` when `data.json` is unreadable |
 | GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
 | PUT | `/api/settings` | Update settings (`eventBuffer`: minutes kept clear around events; auto-plan's `planCap` (minutes a day), `planPapers`, `planFrom`/`planTo` (minutes after midnight), `planBreak`; `weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`) |
 | GET | `/auth/google` | Start the Google sign-in (redirects to Google) |
@@ -526,6 +612,13 @@ Undo puts the reminder back and removes the task.
 | GET | `/api/exams?today=YYYY-MM-DD` | Exams (events called "… Exam") from 60 days before `today` to 240 after: `{demo, exams: [{id, title, name, code, date, start, end, location, calendar}]}`; sample exams until Google is connected |
 | GET | `/api/calendar?from=YYYY-MM-DD&days=N` | Events of the shown Google calendars, per day (`start`/`end` in minutes, or `allDay`; `free` when marked free), cached for a minute (`&fresh=1` skips it). Sample events (`demo: true`) until Google is connected |
 | POST, DELETE | `/api/sample` | Add (`{today}`) or remove the sample tasks and subjects |
+| POST | `/mcp` | The Claude connector (MCP, JSON-RPC). Needs a bearer token from the sign-in below; `401` with `WWW-Authenticate` without one |
+| GET | `/.well-known/oauth-protected-resource[/mcp]`, `/.well-known/oauth-authorization-server` | The connector's sign-in metadata (RFC 9728, RFC 8414) |
+| POST | `/oauth/register` | Claude registers itself (RFC 7591); only Claude's redirect addresses |
+| GET, POST | `/oauth/authorize` | The approval page (passphrase), then back to Claude with a code (PKCE S256) |
+| POST | `/oauth/token` | Code or refresh token → tokens (refresh tokens rotate) |
+| GET | `/api/mcp` | The connector: `{enabled, why, url, lastUsed, connections}` |
+| POST | `/api/mcp/revoke` | Sign Claude out everywhere |
 | GET | `/api/events` | Server-sent events: `change` after every save, so other tabs re-fetch |
 
 ## Data
@@ -545,6 +638,14 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.10.0 — 2026-12-09
+- **Claude connector**: Studytools is an MCP server at `/mcp`, so Claude can list, add, move,
+  split, tick off and auto-plan tasks, and handle reminders, as a custom connector. Its own
+  OAuth sign-in (passphrase on an approval page behind Access) lets it work through a
+  Cloudflare Access bypass for the connector paths only. Off until `MCP_URL` and
+  `MCP_PASSPHRASE` are set; Settings → Claude connector shows it and signs Claude out.
+  Setup: README, step 9.
 
 ### v0.9.1 — 2026-12-09
 - Study Time events are blue (Google's Blueberry) instead of the calendar's colour; events
