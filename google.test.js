@@ -346,6 +346,7 @@ test('Study Time: planned tasks become merged events, moved and removed with the
     assert.strictEqual(st.ok, true, st.error);
     assert.deepStrictEqual(mine().map(e => [e.summary, e.start.dateTime.slice(11, 16), e.end.dateTime.slice(11, 16)]),
       [['Study Time', '10:00', '13:10'], ['Study Time', '17:00', '18:00']]);
+    assert.deepStrictEqual(mine().map(e => e.colorId), ['9', '9'], 'blue (Blueberry)');
     assert.match(mine()[0].description, /10:00  Rings sheet · 1 h\n11:10  Rings PP 2024 · 2 h/);
     // Not shown as calendar events: the tasks are.
     const c = await (await get(`/api/calendar?from=${tomorrow}&days=1&fresh=1`)).json();

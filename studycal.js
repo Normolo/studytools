@@ -11,6 +11,7 @@ const P = require('./planner.js');
 
 const STUDY_DAYS = 60;
 const TITLE = 'Study Time';
+const COLOUR = '9';   // Google Calendar's event colour "Blueberry" (blue), not the calendar's own colour
 let store = null;
 const state = { running: false, timer: null, again: false, status: { at: null, ok: true, error: null } };
 
@@ -29,6 +30,7 @@ function eventBody(b, tz, link) {
     start: { dateTime: localDT(b.date, b.start), timeZone: tz },
     end: { dateTime: localDT(b.date, b.end), timeZone: tz },
     transparency: 'opaque',
+    colorId: COLOUR,
     extendedProperties: { private: { studytools: '1' } },
   };
 }
@@ -41,7 +43,7 @@ function sameEvent(ev, body, tz) {
     return localDT(p.date, p.min);
   };
   return ev.summary === body.summary && (ev.description || '') === body.description
-    && local(ev.start) === body.start.dateTime && local(ev.end) === body.end.dateTime && (ev.transparency || 'opaque') === 'opaque';
+    && local(ev.start) === body.start.dateTime && local(ev.end) === body.end.dateTime && (ev.transparency || 'opaque') === 'opaque' && ev.colorId === COLOUR;
 }
 
 // What to do: pair each block with an event on the same day (in order),

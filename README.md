@@ -401,7 +401,8 @@ Not yet: re-planning by itself when you skip or move a session.
 Turn it on in **Settings → Google account → Study Time in Google Calendar**: pick the
 calendar (your main one, or any you can edit). From then on every task with a day and a time,
 from now to 60 days ahead, is in a **"Study Time"** event there, with the tasks and their
-times in the description, so others see you as busy and your phone's calendar shows it.
+times in the description, so others see you as busy and your phone's calendar shows it. They are always blue
+(Google's *Blueberry*), whatever the calendar's own colour.
 Back-to-back tasks (15 minutes apart or less) share one event; *One per task* is the other
 choice. Moving, resizing, unplanning or deleting a task moves, resizes or removes its event
 within a few seconds (and every 5 minutes as a check). Events that already ended are left as
@@ -544,6 +545,10 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.9.1 — 2026-12-09
+- Study Time events are blue (Google's Blueberry) instead of the calendar's colour; events
+  already there turn blue at the next check.
 
 ### v0.9.0 — 2026-12-09
 - **Study Time in Google Calendar**: planned tasks become "Study Time" events (merged blocks
