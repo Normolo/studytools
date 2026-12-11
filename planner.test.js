@@ -206,3 +206,16 @@ test('study blocks: back-to-back tasks merge, a gap splits, untimed ones are lef
   assert.strictEqual(P.studyBlocks(ts, { each: true }).length, 4);
   assert.strictEqual(P.studyBlocks(ts, { from: '2026-12-11' }).length, 1);
 });
+
+test('time taken: kept on a done task, cleared when it is undone, and summed per subject', () => {
+  let t = P.sanitizeTask({ title: 'Sheet', minutes: 60, done: true, actual: 75 }, null);
+  assert.strictEqual(t.actual, 75);
+  assert.throws(() => P.sanitizeTask({ actual: 0 }, t), /1 minute/);
+  assert.strictEqual('actual' in P.sanitizeTask({ done: false }, t), false);
+  const st = P.timeStats([
+    { subject: 'a', minutes: 60, actual: 90, done: true }, { subject: 'a', minutes: 30, actual: 30, done: true },
+    { subject: null, minutes: 60, actual: 45, done: true }, { subject: 'a', minutes: 60, done: true }, { minutes: 60, actual: 10, done: false },
+  ]);
+  assert.deepStrictEqual(st.all, { count: 3, planned: 150, actual: 165 });
+  assert.deepStrictEqual(st.bySubject.a, { count: 2, planned: 90, actual: 120 });
+});

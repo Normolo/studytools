@@ -489,7 +489,17 @@
   .tick { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
   .srow > label.tick:first-child { color: var(--text); font-size: 14px; flex: 1 1 auto; }
   .tick input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .took-task { font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+  .took-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  .took-chip { border: 1px solid var(--border); background: none; color: var(--text); border-radius: var(--ds-radius-pill);
+    padding: 6px 14px; font-size: 14px; cursor: pointer; font-variant-numeric: tabular-nums; min-height: 36px; }
+  .took-chip.planned { font-weight: 600; }
+  .took-chip.on { background: var(--ds-accent); border-color: var(--ds-accent); color: var(--on-accent); }
+  .took-exact input { width: 64px; }
+  .took-exact > label:first-child { min-width: 0; }
+  @media (max-width: 720px) { #took-dlg .took-actions > .btn.primary { display: block; background: var(--accent); color: var(--on-accent); font-weight: 600; } #took-dlg .took-actions #took-skip { display: none; } }
   .rem-row { flex-wrap: nowrap; }
+  .took-line { flex-basis: 100%; margin: -2px 0 4px 2px; }
   .rem-row .tt { flex-basis: 0; }
   .rem-row > .btn { flex: none; }
   .rem-pill { --c: var(--ds-yellow); }
@@ -733,6 +743,7 @@
 <div id="panel-subjects" class="panel">
   <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page</span></div>
   <div class="card" style="max-width:640px">
+    <p class="hint" id="took-summary" style="margin-bottom:8px"></p>
     <div id="subjects-list"></div>
     <form class="srow" style="margin-top:10px" onsubmit="addSubject(event)">
       <input type="text" id="new-subject" placeholder="New subject, e.g. Linear algebra" style="flex:1;width:auto" maxlength="80">
@@ -858,6 +869,7 @@
         <span class="qd" id="f-date-quick"><button type="button" data-d="0">Today</button><button type="button" data-d="1">Tomorrow</button><button type="button" data-d="">None</button></span></div>
       <div><label for="f-start">At</label><input type="time" id="f-start" step="900"></div>
       <div><label for="f-due">⚑ Deadline</label><input type="date" id="f-due"></div>
+      <div id="f-actual-row"><label for="f-actual">✓ Time it took</label><select id="f-actual"></select></div>
       <div class="pad"></div>
       <div class="full links" id="f-rem-row"><label for="f-rem">🔔 Linked reminders</label>
         <span class="link-chips" id="f-rem-chips"></span>
@@ -881,6 +893,20 @@
       <button class="btn danger" type="button" id="dlg-delete" onclick="deleteFromDlg()">Delete</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="took-dlg">
+  <div class="sheet-head"><button class="sh-btn" type="button" onclick="$('took-dlg').close()">Skip</button><h3>How long did it take?</h3><span></span></div>
+  <p class="took-task" id="took-task"></p>
+  <p class="hint" id="took-planned"></p>
+  <div class="took-chips" id="took-chips"></div>
+  <div class="srow took-exact"><label for="took-h">Exactly</label>
+    <input type="number" id="took-h" min="0" max="24" step="1" inputmode="numeric" aria-label="Hours"><span class="muted">h</span>
+    <input type="number" id="took-m" min="0" max="59" step="5" inputmode="numeric" aria-label="Minutes"><span class="muted">min</span></div>
+  <div class="dlg-actions took-actions">
+    <button class="btn primary" type="button" id="took-save">Save</button>
+    <button class="btn" type="button" id="took-skip">Skip</button>
+  </div>
 </dialog>
 
 <dialog id="more-dlg" class="more-dlg">
@@ -1090,11 +1116,48 @@ async function undo() {
   } catch (e) { toast('Could not undo: ' + e.message, { bad: true }); load(); }
 }
 
+// ── Time taken: asked when a task is ticked off, for the statistics ──
+function askTimeTaken(t) {
+  return new Promise(resolve => {
+    const dlg = $('took-dlg');
+    $('took-task').textContent = t.title;
+    $('took-planned').textContent = `Planned ${P.fmtLength(t.minutes)}`;
+    let pick = t.actual || t.minutes;
+    const setPick = m => {
+      pick = Math.max(5, Math.min(1440, m));
+      $('took-h').value = Math.floor(pick / 60); $('took-m').value = pick % 60;
+      for (const b of $('took-chips').children) b.classList.toggle('on', Number(b.dataset.m) === pick);
+    };
+    const chips = $('took-chips'); chips.innerHTML = '';
+    const opts = [...new Set([t.minutes - 30, t.minutes - 15, t.minutes, t.minutes + 15, t.minutes + 30, t.minutes + 60].filter(m => m >= 5))];
+    for (const m of opts) {
+      const b = el('button', 'took-chip' + (m === t.minutes ? ' planned' : ''), (m > t.minutes ? '+' : m < t.minutes ? '−' : '') + (m === t.minutes ? P.fmtLength(m) : P.fmtLength(Math.abs(m - t.minutes))));
+      b.type = 'button'; b.dataset.m = m; b.title = P.fmtLength(m); b.onclick = () => setPick(m);
+      chips.append(b);
+    }
+    setPick(pick);
+    const typed = () => { const m = (Number($('took-h').value) || 0) * 60 + (Number($('took-m').value) || 0); if (m > 0) setPick(m); };
+    $('took-h').oninput = typed; $('took-m').oninput = typed;
+    let saved = false;
+    $('took-save').onclick = async () => {
+      saved = true; dlg.close();
+      await updateTask(t.id, { actual: pick });
+      const diff = pick - t.minutes;
+      toast(`Took ${P.fmtLength(pick)}${diff ? `, ${P.fmtLength(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than planned` : ', as planned'}`);
+    };
+    $('took-skip').onclick = () => dlg.close();
+    dlg.addEventListener('close', () => resolve(saved), { once: true });
+    dlg.showModal();
+    if (isPhone()) document.activeElement.blur();
+  });
+}
+
 async function toggleDone(id) {
   const t = taskById(id);
   if (!t) return;
   const wasDone = t.done;
   await updateTask(id, { done: !wasDone }, wasDone ? 'Marked not done' : 'Done');
+  if (!wasDone && t.done) await askTimeTaken(t);
   // Done, and a reminder linked to it is still open: offer to tick it off too.
   const open = wasDone ? [] : linkedReminders(t).filter(r => !r.done);
   if (open.length && t.done) {
@@ -1947,6 +2010,12 @@ function openTask(id, preset) {
   for (const m of opts) len.append(new Option(P.fmtLength(m), m));
   len.value = t.minutes;
   $('f-notes').value = t.notes || '';
+  const act = $('f-actual'); act.innerHTML = '';
+  act.append(new Option('Not given', ''));
+  const acts = [...new Set([5, 10, ...LENGTHS, 600, 720, ...(Number.isInteger(t.actual) ? [t.actual] : [])])].sort((a, b) => a - b);
+  for (const m of acts) act.append(new Option(P.fmtLength(m), m));
+  act.value = Number.isInteger(t.actual) ? String(t.actual) : '';
+  $('f-actual-row').hidden = !t.done;
   // Past paper fields: open when it is one.
   const auto = P.looksLikePaper(t.title);
   const pp = $('f-paper'); pp.innerHTML = '';
@@ -1988,6 +2057,7 @@ async function saveTaskForm(e) {
     exam: $('f-exam').value || null,
     reminders: dlgRems,
   };
+  if (dlgId && taskById(dlgId) && taskById(dlgId).done) fields.actual = $('f-actual').value ? Number($('f-actual').value) : null;
   if (fields.start !== null && !fields.date) { toast('Pick a day for that time', { bad: true }); return false; }
   try {
     if (dlgId) {
@@ -2258,6 +2328,7 @@ function taskRow(t, when, pickable) {
   const s = subjectOf(t);
   if (s) meta.append(el('span', 'pill s' + s.colour, s.name), document.createTextNode(' '));
   meta.append(el('span', 'nw', P.fmtLength(t.minutes)));
+  if (t.done && Number.isInteger(t.actual)) meta.append(document.createTextNode(' · '), el('span', 'nw', `took ${P.fmtLength(t.actual)}`));
   paperMeta(t, meta);
   for (const r of linkedReminders(t)) {
     const pl = el('span', 'pill rem-pill' + (r.done ? ' off' : ''), '🔔 ' + trunc(r.title, 36));
@@ -2413,8 +2484,17 @@ async function bulkDelete() {
   } catch (e) { toast('Not deleted: ' + e.message, { bad: true }); }
 }
 
+// "Took 6 h for 5 h planned (20% longer), 4 tasks"
+function tookLine(st) {
+  const pct = Math.round((st.actual - st.planned) / st.planned * 100);
+  return `Took ${P.fmtLength(st.actual)} for ${P.fmtLength(st.planned)} planned` +
+    (pct ? ` (${Math.abs(pct)}% ${pct > 0 ? 'longer' : 'quicker'})` : ' (spot on)') + `, ${st.count} task${st.count === 1 ? '' : 's'} timed`;
+}
 function renderSubjects() {
   const box = $('subjects-list'); box.innerHTML = '';
+  const stats = P.timeStats(data.tasks);
+  const sum = $('took-summary');
+  sum.textContent = stats.all.count ? 'All subjects: ' + tookLine(stats.all) + '.' : 'When you tick a task off, say how long it took: each subject then shows how your estimates compare.';
   if (!data.subjects.length) box.append(el('div', 'empty', 'No subjects yet. Add one below.'));
   for (const s of data.subjects) {
     const r = el('div', 'srow');
@@ -2433,6 +2513,8 @@ function renderSubjects() {
     const n = data.tasks.filter(t => t.subject === s.id && !t.done).length;
     const del = el('button', 'btn small danger', 'Delete'); del.onclick = () => delSubject(s.id);
     r.append(sw, name, code, el('span', 'muted', `${n} open`), del);
+    const st = stats.bySubject[s.id];
+    if (st) { const line = el('div', 'hint took-line', tookLine(st)); r.append(line); }
     box.append(r);
   }
 }

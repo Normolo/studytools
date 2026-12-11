@@ -83,7 +83,13 @@
     }
     if (t.date === null) t.start = null;        // no day, no time
     if (t.start !== null && t.start + t.minutes > 24 * 60) t.minutes = 24 * 60 - t.start;
-    if (has('done')) t.done = input.done === true;
+    if (has('done')) { t.done = input.done === true; if (!t.done) delete t.actual; }
+    // How long it really took, in minutes, given when it was ticked off (for the statistics).
+    if (has('actual')) {
+      if (input.actual === null || input.actual === '') delete t.actual;
+      else if (Number.isInteger(input.actual) && input.actual >= 1 && input.actual <= 1440) t.actual = input.actual;
+      else throw new Error('The time taken must be 1 minute to 24 hours');
+    }
     if (has('sample')) t.sample = input.sample === true;
     // Past papers: your own yes/no, year, which exam.
     if (has('paper')) { if (input.paper === true || input.paper === false) t.paper = input.paper; else delete t.paper; }
@@ -160,6 +166,21 @@
     if (rems.length) merged.reminders = rems.slice(0, 10); else delete merged.reminders;
     if (merged.start !== null && merged.start + minutes > 24 * 60) merged.start = Math.max(0, 24 * 60 - minutes);
     return { keep: merged, drop: rest.map(t => t.id) };
+  }
+
+  // Planned against actual time, for done tasks whose time taken was given:
+  // { count, planned, actual } in all and per subject id ('' for none).
+  function timeStats(tasks, opts) {
+    const o = opts || {};
+    const add = (m, k, t) => { const x = m[k] || (m[k] = { count: 0, planned: 0, actual: 0 }); x.count++; x.planned += t.minutes; x.actual += t.actual; };
+    const all = { count: 0, planned: 0, actual: 0 }, bySubject = {};
+    for (const t of tasks || []) {
+      if (!t.done || !Number.isInteger(t.actual) || !(t.minutes > 0)) continue;
+      if (o.since && (t.doneAt || t.updatedAt || '').slice(0, 10) < o.since) continue;
+      all.count++; all.planned += t.minutes; all.actual += t.actual;
+      add(bySubject, t.subject || '', t);
+    }
+    return { all, bySubject };
   }
 
   // "Study Time" blocks for Google Calendar: every task with a day and a time,
@@ -429,7 +450,7 @@
     return res;
   }
 
-  return { autoPlan, studyBlocks, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+  return { autoPlan, studyBlocks, timeStats, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,

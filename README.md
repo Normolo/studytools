@@ -31,6 +31,10 @@ the sync is in, the Google Task's date is the day you plan to do it.
   it starts or ends, drag it onto *To slot in* to unplan it, and with a mouse, drag on
   an empty spot to draw a new task. Esc cancels a drag. It is saved on drop. **Undo**
   (the button in the message, or Ctrl+Z / ⌘Z) takes back the last change. Touch works too.
+- **Time taken**: ticking a task off asks how long it really took (its planned length is
+  picked already; ± chips or an exact time change it, Skip leaves it out). It shows on the
+  task as "took …", the task sheet can change it, and the Subjects page compares time taken
+  with time planned, per subject and in all, so you can see which estimates run long.
 - **Split** turns one task into "part 1" (keeping its slot) and "part 2" (waiting to
   be slotted in), for work that needs two sittings.
 - **Merge N parts** (on a selected part, or in its edit dialog) puts split parts back
@@ -638,6 +642,12 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.11.0 — 2026-12-11
+- Ticking a task off asks **How long did it take?** (the planned length, quick ± chips or an
+  exact time; Skip leaves it out). The task keeps it (`actual`, shown as "took …"), the task
+  sheet can change it, and the Subjects page shows time taken against planned, per subject
+  and in all.
 
 ### v0.10.0 — 2026-12-09
 - **Claude connector**: Studytools is an MCP server at `/mcp`, so Claude can list, add, move,
