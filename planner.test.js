@@ -55,6 +55,16 @@ test('split: part 1 keeps its slot, part 2 waits to be slotted in', () => {
   assert.throws(() => P.splitTask({ ...t, minutes: 15 }), /too short/);
 });
 
+test('clone: same task, not planned, not done, not linked to Google', () => {
+  const t = { id: 'a', title: 'Past paper 2023', notes: 'n', subject: 's', due: '2026-12-07', date: '2026-12-02', start: 840,
+              minutes: 120, done: true, actual: 100, paper: true, year: 2023, exam: 'Calculus', reminders: ['r1'],
+              gid: 'g', glist: 'l', createdAt: 'x' };
+  const c = P.cloneTask(t);
+  assert.deepStrictEqual(c, { title: 'Past paper 2023', notes: 'n', subject: 's', due: '2026-12-07', date: null, start: null,
+                              minutes: 120, done: false, paper: true, year: 2023, exam: 'Calculus' });
+  assert.deepStrictEqual(P.sanitizeTask(c, null), c);
+});
+
 test('free time skips calendar events and planned tasks', () => {
   const d = '2026-12-01';
   const events = [{ date: d, start: 9 * 60, end: 11 * 60 }, { date: d, start: 10 * 60, end: 12 * 60 }];

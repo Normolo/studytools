@@ -888,6 +888,7 @@
       <button class="btn primary" type="submit">Save</button>
       <button class="btn" type="button" onclick="closeDlg()">Cancel</button>
       <span class="grow"></span>
+      <button class="btn" type="button" id="dlg-dup" onclick="duplicateFromDlg()">Duplicate</button>
       <button class="btn" type="button" id="dlg-merge" onclick="mergeFromDlg()">Merge parts</button>
       <button class="btn" type="button" id="dlg-split" onclick="splitFromDlg()">Split</button>
       <button class="btn danger" type="button" id="dlg-delete" onclick="deleteFromDlg()">Delete</button>
@@ -1102,6 +1103,9 @@ async function undo() {
         start: k.start, minutes: k.minutes, done: k.done });
       Object.assign(taskById(keep.id) || {}, await api('PUT', '/api/tasks/' + keep.id, fields(keep)));
       for (const t of u.dropped) data.tasks.push(await api('POST', '/api/tasks', fields(t)));
+    } else if (u.kind === 'bulk-create') {
+      await api('POST', '/api/tasks/bulk', { delete: u.ids });
+      data.tasks = data.tasks.filter(t => !u.ids.includes(t.id));
     } else if (u.kind === 'create') {
       await api('DELETE', '/api/tasks/' + u.id);
       data.tasks = data.tasks.filter(t => t.id !== u.id);
@@ -1192,6 +1196,30 @@ async function mergeTasks(ids) {
     render();
     toast(`Merged into "${r.task.title}", ${P.fmtLength(r.task.minutes)}`, { undo: true });
   } catch (e) { toast('Not merged: ' + e.message, { bad: true }); }
+}
+
+// Duplicate: the new-task sheet, filled in from the task (not planned, not
+// done), to change what differs before Save.
+function duplicateTask(id) {
+  const t = taskById(id);
+  if (!t) return;
+  openTask(null, P.cloneTask(t));
+  $('dlg-title').textContent = 'Duplicate task';
+}
+
+// Duplicate every picked task as is: the copies wait in "To slot in". One undo removes them.
+async function bulkDuplicate() {
+  const ts = pickOrder.filter(id => picked.has(id)).map(taskById).filter(Boolean);
+  if (!ts.length) return;
+  const made = [];
+  try {
+    for (const t of ts) { const c = await api('POST', '/api/tasks', P.cloneTask(t)); data.tasks.push(c); made.push(c.id); }
+  } catch (e) { toast('Not all duplicated: ' + e.message, { bad: true }); }
+  if (!made.length) return;
+  picked.clear();
+  undoStack.push({ kind: 'bulk-create', ids: made });
+  render();
+  toast(`Duplicated ${made.length} task${made.length === 1 ? '' : 's'} into "To slot in"`, { undo: true });
 }
 
 async function splitTask(id) {
@@ -1767,6 +1795,7 @@ function renderSelected() {
   if (t.date && !t.done) B('Replan', () => autoPlanPreview([t.id]));
   if (t.date) B('Unplan', () => updateTask(t.id, { date: null }, 'Moved back to "To slot in"'));
   if (t.minutes >= 30) B('Split', () => splitTask(t.id));
+  B('Duplicate', () => duplicateTask(t.id));
   const parts = P.partsOf(t, data.tasks);
   if (parts.length > 1) B(`Merge ${parts.length} parts`, () => mergeTasks(parts.map(x => x.id)));
   B('Close', () => select(null));
@@ -2034,6 +2063,7 @@ function openTask(id, preset) {
   dlgRems = [...(t.reminders || [])]; renderDlgRems();
   if (!reminders && data.settings.remindersList) loadReminders().then(() => { if ($('task-dlg').open) renderDlgRems(); });
   $('dlg-delete').hidden = !id;
+  $('dlg-dup').hidden = !id;
   $('dlg-split').hidden = !id || t.minutes < 30;
   const parts = id ? P.partsOf(t, data.tasks) : [];
   $('dlg-merge').hidden = parts.length < 2;
@@ -2087,6 +2117,7 @@ async function saveTaskForm(e) {
 function deleteFromDlg() { const id = dlgId; closeDlg(); deleteTask(id); }
 function mergeFromDlg() { const id = dlgId; closeDlg(); mergeTasks(P.partsOf(taskById(id), data.tasks).map(x => x.id)); }
 function splitFromDlg() { const id = dlgId; closeDlg(); splitTask(id); }
+function duplicateFromDlg() { const id = dlgId; closeDlg(); duplicateTask(id); }
 
 // ═══════════════════════════════════════════════════════════
 //  Auto-plan: a suggestion within your limits, booked only on Accept
@@ -2445,6 +2476,7 @@ function renderBulkBar() {
     picked.clear(); mergeTasks(ids);
   });
   B('Unplan', () => bulkUpdate(() => ({ date: null }), 'Moved back to "To slot in"'));
+  B('Duplicate', bulkDuplicate);
   B('Mark done', () => bulkUpdate(() => ({ done: true }), 'Done'));
   B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
   B('Delete', bulkDelete, 'danger');

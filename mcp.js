@@ -331,6 +331,21 @@ const TOOLS = [
     },
   },
   {
+    name: 'clone_task', title: 'Duplicate a task', annotations: rw,
+    description: 'Make a copy of a task (title, subject, length, deadline, notes, past paper details). The copy is not done and waits in "to slot in" unless a date (and start) is given; any field given here replaces the copied one.',
+    inputSchema: { type: 'object', required: ['id'], properties: { id: S.id, ...TASK_FIELDS } },
+    async run(a) {
+      return change(d => {
+        const { id, ...rest } = a;
+        const t = sanitize({ ...D.Planner.cloneTask(findTask(d, id)), ...taskPatch(rest, d) }, null, d);
+        const now = new Date().toISOString();
+        const task = { id: D.newId(), ...t, createdAt: now, updatedAt: now };
+        d.tasks.push(task);
+        return { created: taskOut(task, d) };
+      });
+    },
+  },
+  {
     name: 'merge_tasks', title: 'Merge tasks', annotations: rw,
     description: 'Merge tasks (usually split parts) into the first one given: lengths add up, it keeps the first planned slot.',
     inputSchema: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 50 } } },

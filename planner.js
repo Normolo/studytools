@@ -125,6 +125,17 @@
     ];
   }
 
+  // The fields a copy of a task starts with: what it is, not when or whether
+  // it was done. The copy waits in "to slot in" and is a new Google task.
+  function cloneTask(task) {
+    const c = { title: task.title, notes: task.notes || '', subject: task.subject || null, due: task.due || null,
+                date: null, start: null, minutes: task.minutes, done: false };
+    if (task.paper === true || task.paper === false) c.paper = task.paper;
+    if (Number.isInteger(task.year)) c.year = task.year;
+    if (task.exam) c.exam = task.exam;
+    return c;
+  }
+
   // The parts a task was split into: the "<base> (part N)" tasks with the same
   // subject, done or not. Includes `task` itself, part 1 first.
   const PART = /^(.*) \(part (\d+)\)$/;
@@ -454,5 +465,5 @@
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,
-           sanitizeTask, splitTask, busyOn, freeOn, suggestSlots, sampleEvents, sampleData };
+           sanitizeTask, splitTask, cloneTask, busyOn, freeOn, suggestSlots, sampleEvents, sampleData };
 });

@@ -35,6 +35,10 @@ the sync is in, the Google Task's date is the day you plan to do it.
   picked already; ± chips or an exact time change it, Skip leaves it out). It shows on the
   task as "took …", the task sheet can change it, and the Subjects page compares time taken
   with time planned, per subject and in all, so you can see which estimates run long.
+- **Duplicate** (on a selected task, in its edit dialog, or for many at once in select mode)
+  copies a task: title, subject, length, deadline, notes and past paper details. One task
+  opens the new-task sheet filled in, to change what differs before Save; in select mode the
+  copies are made at once. Copies are not done and wait in "To slot in".
 - **Split** turns one task into "part 1" (keeping its slot) and "part 2" (waiting to
   be slotted in), for work that needs two sittings.
 - **Merge N parts** (on a selected part, or in its edit dialog) puts split parts back
@@ -361,7 +365,7 @@ stay read only. The tools:
 | `list_tasks` | Tasks by status, days, subject or words |
 | `get_schedule` | Day by day: events, planned tasks, deadlines and free gaps (travel buffer kept clear) |
 | `create_task`, `update_task`, `delete_task` | Add; move, unplan, change or tick off; delete |
-| `split_task`, `merge_tasks` | As on the Week page |
+| `split_task`, `merge_tasks`, `clone_task` | As on the Week page; `clone_task` can plan the copy straight away |
 | `find_free_slots` | Free slots long enough for a task or a length |
 | `plan_tasks` | Auto-plan (or replan given tasks) within your limits; only a suggestion unless `apply` |
 | `list_exams`, `create_subject` | Exams from the calendar; a new subject |
@@ -642,6 +646,13 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.12.0 — 2026-12-14
+- **Duplicate a task**: a Duplicate button on a selected task and in the edit dialog opens
+  the new-task sheet filled in from it (not planned, not done); select mode duplicates
+  every picked task at once into "To slot in", with one undo.
+- Claude connector: new `clone_task` tool (copy a task, optionally with a new day, time or
+  title).
 
 ### v0.11.0 — 2026-12-11
 - Ticking a task off asks **How long did it take?** (the planned length, quick ± chips or an

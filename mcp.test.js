@@ -196,6 +196,13 @@ test('MCP tools: add, move, tick off, plan and delete a task', async () => {
   r = await call('find_free_slots', { minutes: 45, from: day(1), days: 2 });
   assert.ok(r.structuredContent.slots.length > 0);
 
+  r = await call('clone_task', { id: u.id, date: day(2), start: '10:00' });
+  const copy = r.structuredContent.created;
+  assert.notStrictEqual(copy.id, u.id);
+  assert.deepStrictEqual([copy.title, copy.minutes, copy.date, copy.start], ['Read chapter 3', 60, day(2), '10:00']);
+  r = await call('delete_task', { id: copy.id });
+  assert.strictEqual(r.isError, false);
+
   r = await call('split_task', { id: u.id });
   const second = r.structuredContent.second;
   assert.match(second.title, /part 2/);
