@@ -34,7 +34,7 @@ test('serves the docs page with the vendored markdown renderer', async () => {
 test('every static asset the server names exists, and deploy.sh installs it', () => {
   const deploy = fs.readFileSync(path.join(__dirname, 'deploy.sh'), 'utf8');
   const appFiles = deploy.match(/^APP_FILES="([^"]+)"/m)[1].split(/\s+/);
-  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js', 'google.js', 'sync.js',
+  for (const f of ['favicon.png', 'apple-touch-icon.png', 'icon-512.png', 'manifest.webmanifest', 'marked.min.js', 'planner.js', 'notebooks.js', 'google.js', 'sync.js',
                    'webpush.js', 'notify.js', 'studycal.js', 'mcp.js', 'mcp-auth.js', 'sw.js', 'index.html', 'server.js', 'package.json', 'README.md']) {
     assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing');
     assert.ok(appFiles.includes(f), f + ' is not in APP_FILES');
@@ -55,7 +55,7 @@ test('settings are saved atomically and sanitised', async () => {
   assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
     planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15,
     notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420,
-    studyCalendar: null, studyEvents: 'merged' });
+    studyCalendar: null, studyEvents: 'merged', examNotes: false });
   r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 5 }) });
   assert.strictEqual((await r.json()).weekStartsOn, 0, 'an invalid value keeps the old one');
   const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
@@ -180,4 +180,44 @@ test('merge: split parts become one task again', async () => {
   assert.ok(!d.tasks.some(x => x.id === sp.second.id));
   assert.strictEqual((await j('POST', '/api/tasks/merge', { ids: [t.id] })).status, 400);
   assert.strictEqual((await j('POST', '/api/tasks/merge', { ids: [t.id, 'nope'] })).status, 404);
+});
+
+test('notebooks: volumes, page entries, import, and subjects archived after their semester', async () => {
+  const j = async (method, p, body) => { const r = await fetch(base + p, { method, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  let r = await j('POST', '/api/volumes', { name: '' });
+  assert.strictEqual(r.status, 400);
+  const v = (await j('POST', '/api/volumes', { name: 'Volume 9', startPage: 900, colour: 2 })).body;
+  r = await j('POST', '/api/entries', { volume: 'nope', pages: '900', title: 'x' });
+  assert.strictEqual(r.status, 400);
+  const t = (await j('POST', '/api/tasks', { title: 'Problem set 9', minutes: 60 })).body;
+  const e = (await j('POST', '/api/entries', { volume: v.id, pages: '900 - 902', unit: 'mat2112', title: 'Problem set 9', tags: 'exercises', task: t.id })).body;
+  assert.deepStrictEqual([e.unit, e.tags, e.task], ['MAT2112', ['exercises'], t.id]);
+  r = await j('PUT', '/api/entries/' + e.id, { title: 'Problem set 9 (all)' });
+  assert.strictEqual(r.body.title, 'Problem set 9 (all)');
+  assert.strictEqual(r.body.createdAt, e.createdAt);
+  await j('DELETE', '/api/tasks/' + t.id);
+  let d = (await j('GET', '/api/data')).body;
+  assert.strictEqual(d.entries.find(x => x.id === e.id).task, null, 'deleting the task keeps its pages, unlinked');
+
+  const file = { volumes: [{ name: 'Booklet I', startPage: 1, color: '#5c7cfa', pages: [{ pageNum: '1', unit: 'MATHS', title: 'Differential equations', tags: ['maths'] }] }] };
+  r = await j('POST', '/api/notebooks/import', { file, archived: true, group: 'Matriculation' });
+  assert.deepStrictEqual(r.body, { newVolumes: 1, added: 1, skipped: 0 });
+  r = await j('POST', '/api/notebooks/import', { file, archived: true, group: 'Matriculation' });
+  assert.deepStrictEqual(r.body, { newVolumes: 0, added: 0, skipped: 1 });
+  r = await j('POST', '/api/notebooks/import', { file: { nope: 1 } });
+  assert.strictEqual(r.status, 400);
+  d = (await j('GET', '/api/data')).body;
+  const b = d.volumes.find(x => x.name === 'Booklet I');
+  assert.deepStrictEqual([b.archived, b.group], [true, 'Matriculation']);
+
+  r = await j('DELETE', '/api/volumes/' + v.id);
+  assert.strictEqual(r.body.entriesDeleted, 1);
+  d = (await j('GET', '/api/data')).body;
+  assert.ok(!d.entries.some(x => x.id === e.id), 'a deleted volume takes its entries');
+
+  const s = (await j('POST', '/api/subjects', { name: 'Old unit', code: 'MAT1411' })).body;
+  r = await j('PUT', '/api/subjects/' + s.id, { archived: true });
+  assert.strictEqual(r.body.archived, true);
+  r = await j('PUT', '/api/subjects/' + s.id, { archived: false });
+  assert.ok(!('archived' in r.body));
 });

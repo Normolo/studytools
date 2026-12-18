@@ -8,6 +8,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const Planner = require('./planner.js'); // pure planning logic, shared with the page
+const Notebooks = require('./notebooks.js'); // foolscap volumes and page entries, shared with the page
 const Google = require('./google.js');   // Google sign-in, Calendar and Tasks
 const Sync = require('./sync.js');       // two-way sync of study tasks with a Google Tasks list
 const WebPush = require('./webpush.js'); // Web Push sending (VAPID + aes128gcm), keys in DATA_DIR/push.json
@@ -82,10 +83,11 @@ const DEFAULT_SETTINGS = {
   quietTo: 420,
   studyCalendar: null,      // Google calendar that gets "Study Time" events for planned tasks (null = off)
   studyEvents: 'merged',    // 'merged': back-to-back tasks make one event; 'each': one per task
+  examNotes: false,         // exam cards list the subject's notebook pages ("Your notes")
 };
 
 function freshData() {
-  return { settings: { ...DEFAULT_SETTINGS }, tasks: [], subjects: [], gDeleted: [] };
+  return { settings: { ...DEFAULT_SETTINGS }, tasks: [], subjects: [], gDeleted: [], volumes: [], entries: [] };
 }
 
 // Set when data.json exists but cannot be read or parsed. Saving the empty
@@ -123,6 +125,8 @@ function loadData() {
     tasks:    Array.isArray(parsed.tasks) ? parsed.tasks : [],
     subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
     gDeleted: Array.isArray(parsed.gDeleted) ? parsed.gDeleted : [],   // Google tasks deleted here, still to delete there
+    volumes:  Array.isArray(parsed.volumes) ? parsed.volumes : [],     // Notebooks: foolscap volumes ...
+    entries:  Array.isArray(parsed.entries) ? parsed.entries : [],     // ... and their page entries
   };
 }
 
@@ -215,7 +219,7 @@ function sanitizeSettings(input, prev) {
     };
     intOrNull('notifyMorning', 0, 1425, 15); intOrNull('notifyBefore', 0, 120, 5); intOrNull('notifyEvening', 0, 1425, 15);
     int('quietFrom', 0, 1425, 15); int('quietTo', 0, 1425, 15);
-    for (const k of ['notifyDeadlines', 'notifyExams']) if (typeof input[k] === 'boolean') out[k] = input[k];
+    for (const k of ['notifyDeadlines', 'notifyExams', 'examNotes']) if (typeof input[k] === 'boolean') out[k] = input[k];
     if (input.studyCalendar === null || input.studyCalendar === '') out.studyCalendar = null;
     else if (typeof input.studyCalendar === 'string' && input.studyCalendar.length <= 300) out.studyCalendar = input.studyCalendar;
     if (['merged', 'each'].includes(input.studyEvents)) out.studyEvents = input.studyEvents;
@@ -272,6 +276,10 @@ function sanitizeSubject(input, prev, d) {
   }
   if (d.subjects.some(x => x.id !== (prev && prev.id) && x.name.toLowerCase() === s.name.toLowerCase())) {
     throw new Error('There is already a subject with that name');
+  }
+  if (input.archived !== undefined) {
+    // Archived: out of the subject pickers (after its semester), tasks and pages kept.
+    if (input.archived === true) s.archived = true; else delete s.archived;
   }
   if (input.code !== undefined) {
     // The module code (MAT2113): it links the subject to its exam.
@@ -352,6 +360,7 @@ const STATIC_ASSETS = {
   '/manifest.webmanifest': ['application/manifest+json', 'max-age=86400'],
   '/marked.min.js':        ['text/javascript; charset=utf-8', 'max-age=86400'],
   '/planner.js':           ['text/javascript; charset=utf-8', 'no-cache'],
+  '/notebooks.js':         ['text/javascript; charset=utf-8', 'no-cache'],
   '/sw.js':                ['text/javascript; charset=utf-8', 'no-cache'],   // service worker: shows notifications
 };
 
@@ -613,7 +622,8 @@ async function handle(req, res) {
     // planner.js gets the version in its address, so a page never runs with
     // an older copy of it (a cached one, or a home-screen app's).
     const html = Buffer.from(fs.readFileSync(HTML_FILE, 'utf8')
-      .replace('src="/planner.js"', `src="/planner.js?v=${encodeURIComponent(appVersion() || '0')}"`));
+      .replace('src="/planner.js"', `src="/planner.js?v=${encodeURIComponent(appVersion() || '0')}"`)
+      .replace('src="/notebooks.js"', `src="/notebooks.js?v=${encodeURIComponent(appVersion() || '0')}"`));
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
     return res.end(html);
   }
@@ -638,7 +648,7 @@ async function handle(req, res) {
     const base = { ts: new Date().toISOString(), version: appVersion(), deployed: deployedInfo() };
     if (dataFault) return send(res, 500, { ok: false, error: dataFault, ...base });
     const g = Google.status();
-    return send(res, 200, { ok: true, tasks: d.tasks.length, ...base, backups: backupInfo(),
+    return send(res, 200, { ok: true, tasks: d.tasks.length, pageEntries: d.entries.length, ...base, backups: backupInfo(),
                             google: { configured: g.configured, connected: g.connected, needsReconnect: g.needsReconnect },
                             push: pushHealth(), mcp: mcpHealth() });
   }
@@ -820,6 +830,7 @@ async function handle(req, res) {
     if (method === 'DELETE' && !m[2]) {
       const [gone] = d.tasks.splice(i, 1);
       if (gone.gid && gone.glist) (d.gDeleted = d.gDeleted || []).push({ list: gone.glist, id: gone.gid });
+      for (const e of d.entries) if (e.task === gone.id) e.task = null;   // its notebook pages stay, unlinked
       saveData(d);
       syncSoon();
       return send(res, 200, gone);
@@ -866,6 +877,80 @@ async function handle(req, res) {
       return send(res, 200, gone);
     }
     return send(res, 405, { error: 'Method not allowed' });
+  }
+
+  // ---- Notebooks: volumes and page entries ------------------------------------
+  if (method === 'POST' && p === '/api/volumes') {
+    const body = await readBody(req);
+    const d = loadData();
+    const v = { id: newId(), ...clean(() => Notebooks.sanitizeVolume(body, null)) };
+    d.volumes.push(v);
+    saveData(d);
+    return send(res, 201, v);
+  }
+  if ((m = /^\/api\/volumes\/([\w-]+)$/.exec(p))) {
+    const d = loadData();
+    const i = d.volumes.findIndex(v => v.id === m[1]);
+    if (i === -1) return send(res, 404, { error: 'No such volume' });
+    if (method === 'PUT') {
+      const body = await readBody(req);
+      d.volumes[i] = { ...clean(() => Notebooks.sanitizeVolume(body, d.volumes[i])), id: d.volumes[i].id };
+      saveData(d);
+      return send(res, 200, d.volumes[i]);
+    }
+    if (method === 'DELETE') {
+      const [gone] = d.volumes.splice(i, 1);
+      const before = d.entries.length;
+      d.entries = d.entries.filter(e => e.volume !== gone.id);   // its entries go with it
+      saveData(d);
+      return send(res, 200, { ...gone, entriesDeleted: before - d.entries.length });
+    }
+    return send(res, 405, { error: 'Method not allowed' });
+  }
+  const checkEntry = (d, e) => {
+    if (!d.volumes.some(v => v.id === e.volume)) throw httpError(400, 'No such volume');
+    if (e.task && !d.tasks.some(t => t.id === e.task)) throw httpError(400, 'No such task');
+  };
+  if (method === 'POST' && p === '/api/entries') {
+    const body = await readBody(req);
+    const d = loadData();
+    const e = clean(() => Notebooks.sanitizeEntry(body, null));
+    checkEntry(d, e);
+    const now = new Date().toISOString();
+    const entry = { id: newId(), ...e, createdAt: now, updatedAt: now };
+    d.entries.push(entry);
+    saveData(d);
+    return send(res, 201, entry);
+  }
+  if ((m = /^\/api\/entries\/([\w-]+)$/.exec(p))) {
+    const d = loadData();
+    const i = d.entries.findIndex(e => e.id === m[1]);
+    if (i === -1) return send(res, 404, { error: 'No such page entry' });
+    if (method === 'PUT') {
+      const body = await readBody(req);
+      const e = clean(() => Notebooks.sanitizeEntry(body, d.entries[i]));
+      checkEntry(d, e);
+      d.entries[i] = { ...e, id: d.entries[i].id, createdAt: d.entries[i].createdAt, updatedAt: new Date().toISOString() };
+      saveData(d);
+      return send(res, 200, d.entries[i]);
+    }
+    if (method === 'DELETE') {
+      const [gone] = d.entries.splice(i, 1);
+      saveData(d);
+      return send(res, 200, gone);
+    }
+    return send(res, 405, { error: 'Method not allowed' });
+  }
+  // A Foolscap Volumes file: { file: {volumes: [...]}, archived, group }.
+  if (method === 'POST' && p === '/api/notebooks/import') {
+    const body = await readBody(req);
+    const d = loadData();
+    const r = clean(() => Notebooks.importFoolscap(body.file, d, { archived: body.archived === true, group: body.group, newId }));
+    d.volumes.push(...r.volumes);
+    d.entries.push(...r.entries);
+    if (r.volumes.length || r.entries.length) saveData(d);
+    log('info', `notebooks import: ${r.newVolumes} new volumes, ${r.added} entries added, ${r.skipped} skipped`);
+    return send(res, 200, { newVolumes: r.newVolumes, added: r.added, skipped: r.skipped });
   }
 
   // ---- Calendar --------------------------------------------------------------
@@ -1103,6 +1188,6 @@ if (require.main === module) {
 
 Sync.init({ loadData, saveData, log, newId });
 StudyCal.init({ loadData, log });
-Mcp.init({ loadData, saveData, syncSoon, newId, log, appVersion, sanitizeReminder, sanitizeSubject, Planner, Google, Sync, WebPush });
+Mcp.init({ loadData, saveData, syncSoon, newId, log, appVersion, sanitizeReminder, sanitizeSubject, Planner, Notebooks, Google, Sync, WebPush });
 
 module.exports = { server, loadData, saveData, sanitizeSettings, pushTick, DATA_DIR };

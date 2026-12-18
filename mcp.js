@@ -98,6 +98,19 @@ function taskOut(t, d) {
   return o;
 }
 
+function entryOut(e, d) {
+  const v = d.volumes.find(x => x.id === e.volume);
+  const t = e.task ? d.tasks.find(x => x.id === e.task) : null;
+  const o = { id: e.id, volume: v ? v.name : null, pages: D.Notebooks.fmtPages(e.pages), title: e.title };
+  if (e.unit) o.unit = e.unit;
+  const s = D.Notebooks.subjectFor(e, d.subjects); if (s) o.subject = s.name;
+  if (e.body) o.notes = e.body.length > 400 ? e.body.slice(0, 400) + '…' : e.body;
+  if ((e.tags || []).length) o.tags = e.tags;
+  if (t) o.task = { id: t.id, title: t.title, done: !!t.done };
+  if (v && v.archived) o.archived_volume = true;
+  return o;
+}
+
 function eventOut(e) {
   const o = { title: e.title, calendar: e.calendar || null };
   if (e.allDay) o.all_day = true; else { o.start = hhmm(e.start); o.end = hhmm(e.end); }
@@ -451,6 +464,89 @@ const TOOLS = [
       D.saveData(d);
       const n = d.subjects[d.subjects.length - 1];
       return { created: { id: n.id, name: n.name, ...(n.code ? { code: n.code } : {}) } };
+    },
+  },
+  {
+    name: 'list_volumes', title: 'List notebook volumes', annotations: ro,
+    description: 'The notebook volumes: stacks of handwritten foolscap pages, with the pages they cover, how many entries each has and the next free page.',
+    inputSchema: { type: 'object', properties: { include_archived: { type: 'boolean', description: 'Also archived volumes (default true)' } } },
+    async run(a) {
+      const d = D.loadData(), N = D.Notebooks;
+      return { volumes: d.volumes.filter(v => a.include_archived !== false || !v.archived).map(v => {
+        const es = N.entriesIn(v, d.entries), sp = N.span(es);
+        return { id: v.id, name: v.name, ...(v.desc ? { description: v.desc } : {}), ...(v.group ? { group: v.group } : {}), archived: !!v.archived,
+                 entries: es.length, ...(sp ? { first_page: sp.lo, last_page: sp.hi } : {}), next_free_page: N.nextFreePage(v, d.entries) };
+      }) };
+    },
+  },
+  {
+    name: 'find_pages', title: 'Find notebook pages', annotations: ro,
+    description: 'Search the notebook page entries (where something was written down by hand): by words in the title, notes, unit code or tags, a page number, a subject, a tag or a volume. Answers "where did I do the 2023 probability paper?".',
+    inputSchema: { type: 'object', properties: {
+      query: { type: 'string', description: 'Words that must all appear, or a page number' },
+      subject: { type: 'string', description: 'Subject name or module code (the entry\'s unit code)' },
+      tag: { type: 'string' }, volume: { type: 'string', description: 'Volume name or id' },
+      limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 50' } } },
+    async run(a) {
+      const d = D.loadData(), N = D.Notebooks;
+      let unit = null;
+      if (a.subject) {
+        const s = String(a.subject).trim();
+        const hit = d.subjects.find(x => x.name.toLowerCase() === s.toLowerCase()) || d.subjects.find(x => x.name.toLowerCase().includes(s.toLowerCase()));
+        unit = hit && hit.code ? hit.code : s.toUpperCase().replace(/\s+/g, '');
+      }
+      let vol = null;
+      if (a.volume) {
+        const v = d.volumes.find(x => x.id === a.volume) || d.volumes.find(x => x.name.toLowerCase() === String(a.volume).trim().toLowerCase());
+        if (!v) fail(`No volume "${a.volume}". The volumes are: ${d.volumes.map(x => x.name).join(', ') || 'none yet'}`);
+        vol = v.id;
+      }
+      const found = N.search(d.entries, a.query || '', { unit, tag: a.tag || null, volume: vol });
+      const order = new Map(d.volumes.map((v, i) => [v.id, i]));
+      found.sort((x, y) => (order.get(x.volume) ?? 0) - (order.get(y.volume) ?? 0) || N.byPage(x, y));
+      const lim = Number.isInteger(a.limit) ? a.limit : 50;
+      return { total: found.length, pages: found.slice(0, lim).map(e => entryOut(e, d)) };
+    },
+  },
+  {
+    name: 'add_page_entry', title: 'Log notebook pages', annotations: rw,
+    description: 'Log a page or range of pages written in a notebook volume. Without pages, it starts at the volume\'s next free page and takes `page_count` pages (default 1). Without a volume, the active volume with the highest pages is used.',
+    inputSchema: { type: 'object', required: ['title'], properties: {
+      title: { type: 'string' }, pages: { type: 'string', description: 'Like "126 - 129" or "163"' },
+      page_count: { type: 'integer', minimum: 1, maximum: 200 },
+      volume: { type: 'string', description: 'Volume name or id' },
+      subject: { type: 'string', description: 'Subject name or unit code, like MAT1211' },
+      notes: { type: 'string' }, tags: { type: 'array', items: { type: 'string' } },
+      task_id: { type: 'string', description: 'The study task the pages were written for' } } },
+    async run(a) {
+      const d = D.loadData(), N = D.Notebooks;
+      let v;
+      if (a.volume) {
+        v = d.volumes.find(x => x.id === a.volume) || d.volumes.find(x => x.name.toLowerCase() === String(a.volume).trim().toLowerCase());
+        if (!v) fail(`No volume "${a.volume}". The volumes are: ${d.volumes.map(x => x.name).join(', ') || 'none yet'}`);
+      } else {
+        const act = d.volumes.filter(x => !x.archived);
+        if (!act.length) fail('There is no volume yet: add one on the Notebooks page.');
+        v = act.sort((x, y) => N.nextFreePage(y, d.entries) - N.nextFreePage(x, d.entries))[0];
+      }
+      let pages = a.pages;
+      if (!pages) { const n = N.nextFreePage(v, d.entries), c = a.page_count || 1; pages = c > 1 ? `${n} - ${n + c - 1}` : String(n); }
+      let unit = '';
+      if (a.subject) {
+        const s = String(a.subject).trim();
+        const hit = d.subjects.find(x => x.name.toLowerCase() === s.toLowerCase() || (x.code || '') === s.toUpperCase());
+        unit = hit ? (hit.code || '') : s;
+        if (hit && !hit.code) fail(`The subject "${hit.name}" has no module code, and pages link to a subject by its code. Give the code instead.`);
+      }
+      if (a.task_id) findTask(d, a.task_id);
+      let e;
+      try { e = N.sanitizeEntry({ volume: v.id, pages, unit, title: a.title, body: a.notes || '', tags: a.tags || [], task: a.task_id || null }, null); } catch (err) { fail(err.message); }
+      const now = new Date().toISOString();
+      const entry = { id: D.newId(), ...e, createdAt: now, updatedAt: now };
+      d.entries.push(entry);
+      D.saveData(d);
+      const clash = N.overlaps(entry, d.entries);
+      return { added: entryOut(entry, d), ...(clash.length ? { note: `Overlaps ${clash.map(x => N.fmtPages(x.pages) + ' ' + x.title).join('; ')}` } : {}) };
     },
   },
   {

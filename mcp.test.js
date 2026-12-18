@@ -222,6 +222,30 @@ test('MCP tools: add, move, tick off, plan and delete a task', async () => {
   assert.strictEqual(r.isError, true, 'no reminders list linked: said so');
 });
 
+test('MCP tools: notebook volumes, finding and logging pages', async () => {
+  let r = await call('add_page_entry', { title: 'Nowhere' });
+  assert.strictEqual(r.isError, true, 'no volume yet: said so');
+  const vol = await (await fetch(base + '/api/volumes', { method: 'POST', body: JSON.stringify({ name: 'Volume 5', startPage: 328 }) })).json();
+  r = await call('create_subject', { name: 'Linear algebra', code: 'MAT2112' });
+  r = await call('add_page_entry', { title: 'Problem set 2', subject: 'Linear algebra', page_count: 3, tags: ['exercises'] });
+  assert.strictEqual(r.isError, false);
+  assert.deepStrictEqual([r.structuredContent.added.pages, r.structuredContent.added.unit, r.structuredContent.added.volume], ['p.328–330', 'MAT2112', 'Volume 5']);
+  r = await call('add_page_entry', { title: 'Problem set 3', subject: 'MAT2112', volume: 'volume 5' });
+  assert.strictEqual(r.structuredContent.added.pages, 'p.331', 'starts at the next free page');
+  r = await call('add_page_entry', { title: 'Clash', pages: '330 - 331', volume: vol.id });
+  assert.match(r.structuredContent.note, /Overlaps/);
+  r = await call('find_pages', { query: 'problem set 3' });
+  assert.deepStrictEqual(r.structuredContent.pages.map(x => x.title), ['Problem set 3']);
+  r = await call('find_pages', { query: '329' });
+  assert.deepStrictEqual(r.structuredContent.pages.map(x => x.title), ['Problem set 2'], 'a page number finds the range it is in');
+  r = await call('find_pages', { subject: 'linear algebra', tag: 'EXERCISES' });
+  assert.strictEqual(r.structuredContent.total, 1);
+  r = await call('list_volumes');
+  assert.deepStrictEqual([r.structuredContent.volumes[0].entries, r.structuredContent.volumes[0].next_free_page], [3, 332]);
+  r = await call('find_pages', { volume: 'Volume 9' });
+  assert.strictEqual(r.isError, true);
+});
+
 test('refresh tokens rotate, and Sign Claude out revokes everything', async () => {
   const ref = rt => fetch(base + '/oauth/token', form({ grant_type: 'refresh_token', refresh_token: rt, client_id: client.client_id }));
   let r = await ref(refresh);

@@ -637,6 +637,91 @@
     dialog .form label .long { display: none; }
   }
   @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+  /* ── Notebooks ── */
+  .nb { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .nb-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+  .nb-search { display: grid; gap: 8px; }
+  .vl-h { display: flex; justify-content: space-between; align-items: center; width: 100%; font-size: 12px; font-weight: 500;
+    color: var(--muted); margin: 12px 0 4px; padding: 0 4px; background: none; border: none; font-family: inherit; text-align: left; }
+  button.vl-h { cursor: pointer; }
+  .linkish { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 0; font-family: inherit; }
+  .vi { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; text-align: left;
+    background: none; border: none; color: var(--text); padding: 8px 10px; border-radius: var(--radius); cursor: pointer; font-family: inherit;
+    transition: background var(--ds-ease); }
+  .vi:hover { background: var(--ds-surface); }
+  .vi.on { background: var(--ds-accent-tint); }
+  .vi .dot, .vhead .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .vi b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vi .n { font-size: 12px; color: var(--muted); }
+  .vi .s { grid-column: 2 / 4; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vi.arch b { color: var(--muted); }
+  .vhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .vhead .dot { width: 14px; height: 14px; }
+  .vhead h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .vstats { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 12px; font-size: 12px; color: var(--muted); }
+  .vstats b { display: block; font-size: 16px; color: var(--text); }
+  .fchips { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 12px; align-items: center; }
+  .fchip { border: 1px solid var(--border); background: none; border-radius: var(--ds-radius-pill); font-size: 12px; padding: 3px 10px;
+    color: var(--muted); cursor: pointer; font-family: inherit; }
+  .fchip:hover { color: var(--text); }
+  .fchip.on { background: var(--ds-accent-tint); border-color: transparent; color: var(--accent); font-weight: 500; }
+  .fchip small { color: var(--ds-faint); margin-left: 3px; font-size: 11px; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .pc { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+    min-height: 118px; cursor: pointer; transition: background var(--ds-ease); min-width: 0; }
+  .pc:hover { background: color-mix(in srgb, var(--ds-accent) 5%, var(--card)); }
+  .pc .pn { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; font-weight: 700; }
+  .pc .pn small { font-weight: 400; color: var(--ds-faint); font-size: 11px; }
+  .pc .ti { font-size: 14px; font-weight: 500; line-height: 1.35; word-break: break-word; }
+  .pc .bd { font-size: 12px; color: var(--muted); line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; word-break: break-word; }
+  .pc .ft { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px; color: var(--ds-faint); min-width: 0; }
+  .lk { font-size: 11px; color: var(--green); background: var(--ds-good-bg); border-radius: var(--ds-radius-pill); padding: 1px 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .pc.gap { background: none; border: 1px dashed var(--border); min-height: 0; justify-content: center; color: var(--muted); font-size: 12px; font-family: inherit; text-align: left; }
+  .pc.gap b { color: var(--text); font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: var(--ds-radius-pill); color: var(--ds-pill-gray);
+    background: color-mix(in srgb, var(--ds-pill-gray) 13%, transparent); margin-right: 4px; white-space: nowrap; }
+  .vbadge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 1px 8px; border-radius: var(--ds-radius-pill);
+    color: var(--text); background: color-mix(in srgb, var(--c) 14%, transparent); white-space: nowrap; }
+  .vbadge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .nrow { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 4px;
+    border-top: 1px solid var(--border); font-size: 14px; cursor: pointer; }
+  .res-group h4 + .nrow, .nrow:first-child { border-top: none; }
+  .nrow .pg { font-weight: 700; font-size: 13px; }
+  .nrow .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .nrow .r { display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+  .nchip { font-size: 12px; padding: 1px 8px; border-radius: var(--ds-radius-pill); color: var(--accent); background: var(--ds-accent-tint);
+    white-space: nowrap; border: none; cursor: pointer; font-family: inherit; }
+  mark { background: var(--ds-warn-bg); color: inherit; border-radius: var(--ds-radius-xs); padding: 0 2px; }
+  .res-group { margin-bottom: 14px; }
+  .res-group h4 { font-size: 12px; color: var(--muted); font-weight: 500; margin: 0 4px 6px; display: flex; gap: 8px; align-items: center; }
+  .yn { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .yn summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+  .yn summary .muted { font-weight: 400; }
+  .yn .fchips { margin: 8px 0 4px; }
+  .took-log { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .took-log .form { margin-top: 10px; }
+  .e-warn { color: var(--warn); }
+  .arch-subjects summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 12px; }
+  @media (max-width: 900px) {
+    .nb { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    #nb-vols { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    #nb-vols .vl-h:not(.arch-t), #nb-vols .empty, .nb-hint { display: none; }
+    #nb-vols .vi, #nb-vols .arch-t { display: flex; flex: none; width: auto; align-items: center; border: 1px solid var(--border);
+      border-radius: var(--ds-radius-pill); padding: 5px 12px; gap: 6px; margin: 0; }
+    #nb-vols .vi .s { display: none; }
+    #nb-vols .vi b { font-size: 13px; }
+    #nb-vols .vi.on { border-color: transparent; }
+    .nrow { grid-template-columns: 74px minmax(0, 1fr); }
+    .nrow .r { grid-column: 2; justify-content: flex-start; }
+    .pgrid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .pc { min-height: 0; }
+    .vstats { gap: 18px; }
+    .nb-import { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
@@ -649,6 +734,7 @@
     <button id="nav-week" onclick="showPanel('week')"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Week</span></button>
     <button id="nav-tasks" onclick="showPanel('tasks')"><svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="5" cy="17" r="1.6"/><path d="M10 7h10M10 12h10M10 17h10"/></svg><span>Tasks</span></button>
     <button id="nav-exams" onclick="showPanel('exams')"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg><span>Exams</span></button>
+    <button id="nav-notebooks" onclick="showPanel('notebooks')"><svg viewBox="0 0 24 24"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3z"/><path d="M5 18a3 3 0 0 1 3-3h11M9 7h6M9 10h4"/></svg><span>Notebooks</span></button>
     <button id="nav-reminders" onclick="showPanel('reminders')">Reminders</button>
     <button id="nav-subjects" onclick="showPanel('subjects')">Subjects</button>
     <button id="nav-settings" onclick="showPanel('settings')">Settings</button>
@@ -726,6 +812,27 @@
   <div id="exams-list"><div class="empty">Loading…</div></div>
 </div>
 
+<!-- ═══════════════ NOTEBOOKS ═══════════════ -->
+<div id="panel-notebooks" class="panel">
+  <div class="toolbar"><h2>Notebooks</h2><span class="sub" id="nb-sub"></span><span class="grow"></span>
+    <button class="btn nb-import" onclick="openImport()">Import</button>
+    <button class="btn" onclick="openVolume(null)">+ Volume</button>
+    <button class="btn primary" onclick="openEntry(null, {})">+ Page entry</button></div>
+  <div class="nb">
+    <aside class="nb-side">
+      <div class="card">
+        <div class="nb-search">
+          <input type="text" id="nb-q" placeholder="Search pages, subjects, tags" autocomplete="off" aria-label="Search the notebooks" oninput="nbSearch(this.value)">
+          <select id="nb-unit" aria-label="Subject" onchange="nbUnit(this.value)"></select>
+        </div>
+        <div id="nb-vols"></div>
+      </div>
+      <div class="card nb-hint"><h3>Next page</h3><div class="hint" id="nb-next"></div></div>
+    </aside>
+    <main id="nb-main"></main>
+  </div>
+</div>
+
 <!-- ═══════════════ REMINDERS ═══════════════ -->
 <div id="panel-reminders" class="panel">
   <div class="toolbar"><h2>Reminders</h2><span class="sub" id="rem-sub"></span></div>
@@ -741,7 +848,7 @@
 
 <!-- ═══════════════ SUBJECTS ═══════════════ -->
 <div id="panel-subjects" class="panel">
-  <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page</span></div>
+  <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page. Archive a subject after its semester: it leaves the subject pickers and keeps its tasks and pages.</span></div>
   <div class="card" style="max-width:640px">
     <p class="hint" id="took-summary" style="margin-bottom:8px"></p>
     <div id="subjects-list"></div>
@@ -787,6 +894,12 @@
       <div class="srow"><label for="s-plan-break">Break between sessions</label>
         <select id="s-plan-break" onchange="saveSettings({ planBreak: Number(this.value) })"></select></div>
       <p class="hint">Auto-plan on the Week page only suggests: nothing is booked until you press Accept. The study cap counts what is already planned that day, so a busy day gets less or nothing.</p>
+    </div>
+    <div class="card" id="notebooks-settings">
+      <h3>Notebooks</h3>
+      <div class="srow"><label class="tick"><input type="checkbox" id="s-exam-notes" onchange="saveSettings({ examNotes: this.checked })"> Show "Your notes" on exam cards</label></div>
+      <p class="hint">Each exam card then lists the notebook pages logged under its subject's module code, with a filter by tag.</p>
+      <div class="srow"><label>Data from the old notebooks app</label><button class="btn" onclick="openImport()">Import…</button></div>
     </div>
     <div class="card" id="notifications">
       <h3>Notifications</h3>
@@ -896,6 +1009,76 @@
   </form>
 </dialog>
 
+<dialog id="entry-dlg">
+  <form method="dialog" onsubmit="return saveEntryForm(event)">
+    <div class="sheet-head">
+      <button class="sh-btn" type="button" onclick="$('entry-dlg').close()">Cancel</button>
+      <h3 id="e-dlg-title">Page entry</h3>
+      <button class="sh-btn sh-save" type="submit">Save</button>
+    </div>
+    <div class="form">
+      <div><label for="e-vol">Volume</label><select id="e-vol" onchange="entryHints()"></select></div>
+      <div><label for="e-pages">Page or pages</label><input type="text" id="e-pages" required maxlength="40" placeholder="e.g. 126 - 129" autocomplete="off" oninput="entryHints()"></div>
+      <p class="full hint" id="e-pages-hint"></p>
+      <div><label for="e-unit">Unit code</label><input type="text" id="e-unit" list="e-units" maxlength="20" placeholder="e.g. MAT1211" autocomplete="off" onchange="entryTaskOptions()"><datalist id="e-units"></datalist></div>
+      <div><label for="e-tags">Tags</label><input type="text" id="e-tags" maxlength="400" placeholder="e.g. PP, proofs" autocomplete="off" list="e-tag-list"><datalist id="e-tag-list"></datalist></div>
+      <div class="full"><label for="e-title">Title</label><input type="text" id="e-title" required maxlength="200" placeholder="What is on these pages" autocomplete="off"></div>
+      <div class="full"><label for="e-body">Notes</label><textarea id="e-body" maxlength="8000" placeholder="Formulas, which questions, anything that helps you find it later"></textarea></div>
+      <div class="full"><label for="e-task">◷ Written for the task</label><select id="e-task"></select></div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="submit">Save</button>
+      <button class="btn" type="button" onclick="$('entry-dlg').close()">Cancel</button>
+      <span class="grow"></span>
+      <button class="btn danger" type="button" id="e-del" onclick="deleteEntry(entryEditId)">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="vol-dlg">
+  <form method="dialog" onsubmit="return saveVolumeForm(event)">
+    <div class="sheet-head">
+      <button class="sh-btn" type="button" onclick="$('vol-dlg').close()">Cancel</button>
+      <h3 id="v-dlg-title">Volume</h3>
+      <button class="sh-btn sh-save" type="submit">Save</button>
+    </div>
+    <div class="form">
+      <div><label for="v-name">Name</label><input type="text" id="v-name" required maxlength="80" placeholder="e.g. Volume 6" autocomplete="off"></div>
+      <div><label for="v-start">First page</label><input type="number" id="v-start" min="0" max="999999" step="1"></div>
+      <div class="full"><label for="v-desc">Description</label><input type="text" id="v-desc" maxlength="200" placeholder="e.g. Y2S2 exams" autocomplete="off"></div>
+      <div class="full"><label for="v-group">Group</label><input type="text" id="v-group" maxlength="60" placeholder="Optional, e.g. Matriculation" autocomplete="off"></div>
+      <div class="full"><label>Colour</label><div class="swatches" id="v-colours"></div></div>
+      <div class="full"><label class="tick"><input type="checkbox" id="v-archived"> Archived (full, no new pages; still searchable)</label></div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="submit">Save</button>
+      <button class="btn" type="button" onclick="$('vol-dlg').close()">Cancel</button>
+      <span class="grow"></span>
+      <button class="btn danger" type="button" id="v-del" onclick="deleteVolume(volEditId)">Delete</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="imp-dlg">
+  <form method="dialog" onsubmit="return runImport(event)">
+    <div class="sheet-head">
+      <button class="sh-btn" type="button" onclick="$('imp-dlg').close()">Cancel</button>
+      <h3>Import notebook data</h3>
+      <button class="sh-btn sh-save" type="submit">Import</button>
+    </div>
+    <p class="hint" style="margin-bottom:12px">Pick a data file from the Foolscap Volumes app. A volume with the same name takes the new pages, and pages already here are skipped, so importing the same file twice adds nothing.</p>
+    <div class="form">
+      <div class="full"><label for="imp-file">File</label><input type="file" id="imp-file" accept=".json,application/json" required></div>
+      <div class="full"><label for="imp-group">Group</label><input type="text" id="imp-group" maxlength="60" placeholder="Optional, e.g. Matriculation" autocomplete="off"></div>
+      <div class="full"><label class="tick"><input type="checkbox" id="imp-archived"> Import as archived</label></div>
+    </div>
+    <div class="dlg-actions">
+      <button class="btn primary" type="submit">Import</button>
+      <button class="btn" type="button" onclick="$('imp-dlg').close()">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="took-dlg">
   <div class="sheet-head"><button class="sh-btn" type="button" onclick="$('took-dlg').close()">Skip</button><h3>How long did it take?</h3><span></span></div>
   <p class="took-task" id="took-task"></p>
@@ -904,6 +1087,15 @@
   <div class="srow took-exact"><label for="took-h">Exactly</label>
     <input type="number" id="took-h" min="0" max="24" step="1" inputmode="numeric" aria-label="Hours"><span class="muted">h</span>
     <input type="number" id="took-m" min="0" max="59" step="5" inputmode="numeric" aria-label="Minutes"><span class="muted">min</span></div>
+  <div class="took-log" id="took-log" hidden>
+    <label class="tick"><input type="checkbox" id="took-log-on"> Log it in my notebook</label>
+    <div class="form" id="took-log-form">
+      <div><label for="took-vol">Volume</label><select id="took-vol"></select></div>
+      <div><label for="took-pages">Pages</label><input type="text" id="took-pages" maxlength="40" autocomplete="off" placeholder="e.g. 335 - 338"></div>
+      <div class="full"><label for="took-tags">Tags</label><input type="text" id="took-tags" maxlength="400" autocomplete="off" placeholder="e.g. PP, workings"></div>
+      <p class="full hint" id="took-log-hint"></p>
+    </div>
+  </div>
   <div class="dlg-actions took-actions">
     <button class="btn primary" type="button" id="took-save">Save</button>
     <button class="btn" type="button" id="took-skip">Skip</button>
@@ -924,6 +1116,7 @@
 <div class="toast" id="toast"><span id="toast-msg"></span><button class="btn small" id="toast-undo" hidden>Undo</button></div>
 
 <script src="/planner.js"></script>
+<script src="/notebooks.js"></script>
 <script>
 'use strict';
 const P = window.Planner;
@@ -931,7 +1124,7 @@ const P = window.Planner;
 if (!P || typeof P.isPaper !== 'function') {
   try { if (!sessionStorage.getItem('studytools.reloaded')) { sessionStorage.setItem('studytools.reloaded', '1'); location.reload(); } } catch {}
 } else { try { sessionStorage.removeItem('studytools.reloaded'); } catch {} }
-let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [] };
+let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [], volumes: [], entries: [] };
 let cal = { key: '', demo: true, events: [] };
 let google = null;                    // what /api/google says: connected, email, calendars ...
 // The Week page: `mode` week or month; `anchor` is the first day of a week
@@ -1140,12 +1333,18 @@ function askTimeTaken(t) {
       chips.append(b);
     }
     setPick(pick);
+    const logPages = setupTookLog(t);
     const typed = () => { const m = (Number($('took-h').value) || 0) * 60 + (Number($('took-m').value) || 0); if (m > 0) setPick(m); };
     $('took-h').oninput = typed; $('took-m').oninput = typed;
     let saved = false;
     $('took-save').onclick = async () => {
       saved = true; dlg.close();
+      const entry = logPages();
       await updateTask(t.id, { actual: pick });
+      if (entry) {
+        try { const r = await api('POST', '/api/entries', entry); data.entries.push(r); render(); }
+        catch (e) { toast('Pages not logged: ' + e.message, { bad: true }); return; }
+      }
       const diff = pick - t.minutes;
       toast(`Took ${P.fmtLength(pick)}${diff ? `, ${P.fmtLength(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than planned` : ', as planned'}`);
     };
@@ -1254,7 +1453,7 @@ async function removeSample() {
 // ═══════════════════════════════════════════════════════════
 //  Navigation: the page is in the URL hash, so a reload stays put
 // ═══════════════════════════════════════════════════════════
-const PANELS = ['today', 'week', 'tasks', 'exams', 'reminders', 'subjects', 'settings'];
+const PANELS = ['today', 'week', 'tasks', 'exams', 'notebooks', 'reminders', 'subjects', 'settings'];
 function showPanel(name) {
   if (!PANELS.includes(name)) name = 'week';
   for (const p of PANELS) {
@@ -2029,7 +2228,7 @@ function openTask(id, preset) {
   $('f-title').value = t.title;
   const sub = $('f-subject'); sub.innerHTML = '';
   sub.append(new Option('No subject', ''));
-  for (const s of data.subjects) sub.append(new Option(s.name, s.id));
+  for (const s of liveSubjects(t.subject)) sub.append(new Option(s.name, s.id));
   sub.value = t.subject || '';
   $('f-due').value = t.due || '';
   $('f-date').value = t.date || '';
@@ -2302,7 +2501,7 @@ function renderExams() {
       const lr = el('div', 'link-row', 'No subject has this exam\'s ' + (ex.code ? 'code' : 'name') + '.');
       const add = el('button', 'btn small', 'Add "' + ex.name + '" as a subject'); add.onclick = () => addSubjectFromExam(ex);
       lr.append(add);
-      const others = data.subjects.filter(s => !s.code);
+      const others = liveSubjects().filter(s => !s.code);
       if (ex.code && others.length) {
         const sel = el('select'); sel.append(new Option('or give an existing subject this code…', ''));
         for (const s of others) sel.append(new Option(s.name, s.id));
@@ -2317,6 +2516,7 @@ function renderExams() {
     addB.style.marginTop = '8px';
     addB.onclick = () => openTask(null, { title: ex.name + ' past paper ', subject: sub ? sub.id : null, minutes: 120, paper: true, exam: ex.name });
     c.append(addB);
+    if (data.settings.examNotes === true && sub && sub.code) c.append(examNotes(sub));
     return c;
   };
   for (const ex of up) box.append(card(ex));
@@ -2365,6 +2565,7 @@ function taskRow(t, when, pickable) {
     const pl = el('span', 'pill rem-pill' + (r.done ? ' off' : ''), '🔔 ' + trunc(r.title, 36));
     pl.title = 'Linked reminder: ' + r.title; meta.append(document.createTextNode(' '), pl);
   }
+  for (const e of entriesOfTask(t)) meta.append(document.createTextNode(' '), pageChip(e));
   tt.append(el('div', '', t.title), meta);
   r.append(c, tt, when instanceof Node ? when : el('div', 'when', when));
   return r;
@@ -2457,7 +2658,7 @@ function renderBulkBar() {
     s.onchange = () => { if (s.value !== '') onPick(s.value); };
     bar.append(s);
   };
-  sel('Subject…', [['No subject', '-'], ...data.subjects.map(x => [x.name, x.id])],
+  sel('Subject…', [['No subject', '-'], ...liveSubjects().map(x => [x.name, x.id])],
     v => bulkUpdate(() => ({ subject: v === '-' ? null : v }), v === '-' ? 'Subject removed' : 'Subject set'));
   sel('Length…', LENGTHS.map(m => [P.fmtLength(m), String(m)]), v => bulkUpdate(() => ({ minutes: Number(v) }), 'Now ' + P.fmtLength(Number(v))));
   const dateField = (label, key, words) => {
@@ -2528,7 +2729,8 @@ function renderSubjects() {
   const sum = $('took-summary');
   sum.textContent = stats.all.count ? 'All subjects: ' + tookLine(stats.all) + '.' : 'When you tick a task off, say how long it took: each subject then shows how your estimates compare.';
   if (!data.subjects.length) box.append(el('div', 'empty', 'No subjects yet. Add one below.'));
-  for (const s of data.subjects) {
+  const archived = data.subjects.filter(s => s.archived);
+  for (const s of data.subjects.filter(x => !x.archived)) {
     const r = el('div', 'srow');
     const name = el('input'); name.type = 'text'; name.value = s.name; name.maxLength = 80; name.style.flex = '1'; name.style.width = 'auto';
     name.setAttribute('aria-label', 'Subject name');
@@ -2544,10 +2746,31 @@ function renderSubjects() {
     code.onchange = () => putSubject(s.id, { code: code.value.trim() || null });
     const n = data.tasks.filter(t => t.subject === s.id && !t.done).length;
     const del = el('button', 'btn small danger', 'Delete'); del.onclick = () => delSubject(s.id);
-    r.append(sw, name, code, el('span', 'muted', `${n} open`), del);
+    const arc = el('button', 'btn small', 'Archive'); arc.title = 'After its semester: out of the subject pickers, tasks and notebook pages kept';
+    arc.onclick = () => putSubject(s.id, { archived: true }, `${s.name} archived. It is under "Archived subjects" below.`);
+    r.append(sw, name, code, el('span', 'muted', `${n} open`));
+    const pages = NB.entriesForSubject(s, data.entries || []);
+    if (pages.length) { const pb = el('button', 'nchip', `✎ ${pages.length} notebook entr${pages.length === 1 ? 'y' : 'ies'}`); pb.type = 'button'; pb.onclick = () => goNotebooksUnit(s.code); r.append(pb); }
+    r.append(arc, del);
     const st = stats.bySubject[s.id];
     if (st) { const line = el('div', 'hint took-line', tookLine(st)); r.append(line); }
     box.append(r);
+  }
+  if (archived.length) {
+    const d = el('details', 'arch-subjects'); d.append(el('summary', '', `Archived subjects (${archived.length})`));
+    for (const s of archived) {
+      const r = el('div', 'srow');
+      const nm = el('span', '', s.name); nm.style.flex = '1';
+      r.append(el('span', 'pill s' + s.colour, s.code || '·'), nm);
+      const n = data.tasks.filter(t => t.subject === s.id).length;
+      r.append(el('span', 'muted', `${n} task${n === 1 ? '' : 's'}`));
+      const pages = NB.entriesForSubject(s, data.entries || []);
+      if (pages.length) { const pb = el('button', 'nchip', `✎ ${pages.length}`); pb.type = 'button'; pb.title = 'Its notebook pages'; pb.onclick = () => goNotebooksUnit(s.code); r.append(pb); }
+      const un = el('button', 'btn small', 'Unarchive'); un.onclick = () => putSubject(s.id, { archived: false }, s.name + ' is back in the pickers');
+      r.append(un);
+      d.append(r);
+    }
+    box.append(d);
   }
 }
 async function addSubject(e) {
@@ -2555,8 +2778,12 @@ async function addSubject(e) {
   try { data.subjects.push(await api('POST', '/api/subjects', { name: $('new-subject').value })); $('new-subject').value = ''; render(); }
   catch (err) { toast(err.message, { bad: true }); }
 }
-async function putSubject(id, patch) {
-  try { const s = await api('PUT', '/api/subjects/' + id, patch); Object.assign(data.subjects.find(x => x.id === id), s); render(); }
+async function putSubject(id, patch, msg) {
+  try {
+    const s = await api('PUT', '/api/subjects/' + id, patch);
+    const x = data.subjects.find(y => y.id === id); for (const k of Object.keys(x)) if (!(k in s)) delete x[k];
+    Object.assign(x, s); render(); if (msg) toast(msg);
+  }
   catch (err) { toast(err.message, { bad: true }); render(); }
 }
 async function delSubject(id) {
@@ -3065,6 +3292,7 @@ function renderSettings() {
   fill('s-n-evening', [['Off', ''], ...times.filter(t => t[1] >= 17 * 60)], st.notifyEvening ?? '');
   $('s-n-deadlines').checked = st.notifyDeadlines !== false;
   $('s-n-exams').checked = st.notifyExams !== false;
+  $('s-exam-notes').checked = st.examNotes === true;
   const allDay = []; for (let m = 0; m < 1440; m += 30) allDay.push([P.fmtTime(m), m]);
   fill('s-quiet-from', allDay, st.quietFrom ?? 1380);
   fill('s-quiet-to', allDay, st.quietTo ?? 420);
@@ -3081,10 +3309,452 @@ function renderSettings() {
   }
 }
 
+// ═══════════════════════════════════════════════════════════
+//  Notebooks: handwritten foolscap pages, by volume
+// ═══════════════════════════════════════════════════════════
+const NB = window.Notebooks;
+let nb = { vol: null, lastVol: null, q: '', unit: '', tag: '', showArch: false };
+let entryEditId = null, volEditId = null, volColour = 0;
+const volById = id => (data.volumes || []).find(v => v.id === id) || null;
+const entryById = id => (data.entries || []).find(e => e.id === id) || null;
+const volShort = v => v ? v.name.replace(/^Volume\s+/i, 'Vol ').replace(/^Booklet\s+/i, 'Bk ') : '?';
+const entriesOfTask = t => (data.entries || []).filter(e => e.task === t.id).sort(NB.byPage);
+// Subjects for the pickers: archived ones only when already chosen.
+const liveSubjects = keep => data.subjects.filter(s => !s.archived || s.id === keep);
+const shortDate = iso => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+function volBadge(v) { return el('span', 'vbadge s' + (v ? v.colour : 0), volShort(v)); }
+function pageChip(e) {
+  const b = el('button', 'nchip', '✎ ' + volShort(volById(e.volume)) + ' ' + NB.fmtPages(e.pages));
+  b.type = 'button'; b.title = 'Notebook: ' + e.title;
+  b.onclick = ev => { ev.stopPropagation(); openEntry(e.id); };
+  return b;
+}
+function unitName(u) { const s = data.subjects.find(x => x.code && x.code === u); return s ? s.name : u; }
+function unitPill(u) {
+  if (!u) return null;
+  const s = data.subjects.find(x => x.code && x.code === u);
+  const p = el('span', 'pill ' + (s ? 's' + s.colour : 'sx'), s ? s.name : u); p.title = u;
+  return p;
+}
+const tagEls = e => (e.tags || []).map(t => el('span', 'tag', t));
+function volumesSorted() {
+  const vs = data.volumes || [];
+  return { active: vs.filter(v => !v.archived).slice().reverse(), archived: vs.filter(v => v.archived) };
+}
+// The volume new pages most likely go in: the active one with the highest pages.
+function defaultVolume() {
+  return volumesSorted().active.slice().sort((x, y) => NB.nextFreePage(y, data.entries) - NB.nextFreePage(x, data.entries))[0] || null;
+}
+// Text with the query's words marked.
+function hlInto(node, text, q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(w => w.length > 0);
+  if (!words.length) { node.textContent = text; return node; }
+  const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+  for (const part of String(text).split(re)) {
+    if (!part) continue;
+    node.append(words.includes(part.toLowerCase()) ? el('mark', '', part) : document.createTextNode(part));
+  }
+  return node;
+}
+
+function nbSearch(q) {
+  nb.q = q; nb.tag = '';
+  if (!q.trim() && !nb.unit) nb.vol = nb.lastVol || (defaultVolume() || {}).id || null;
+  renderNotebooks();
+}
+function nbUnit(u) {
+  nb.unit = u; nb.tag = '';
+  if (u) nb.vol = null; else if (!nb.q.trim()) nb.vol = nb.lastVol || (defaultVolume() || {}).id || null;
+  renderNotebooks();
+}
+function nbPickVolume(id) { nb.vol = id; nb.lastVol = id; nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; renderNotebooks(); }
+function goNotebooksUnit(code) { nb.unit = code; nb.q = ''; nb.vol = null; nb.tag = ''; $('nb-q').value = ''; showPanel('notebooks'); renderNotebooks(); }
+
+function renderNotebooks() {
+  const side = $('nb-vols'); if (!side || !data.entries) return;
+  const { active, archived } = volumesSorted();
+  const all = data.entries;
+  $('nb-sub').textContent = `${active.length} volume${active.length === 1 ? '' : 's'}${archived.length ? `, ${archived.length} archived` : ''} · ${all.length} entr${all.length === 1 ? 'y' : 'ies'}`;
+  if (nb.vol && !volById(nb.vol)) nb.vol = null;
+  if (!nb.started && (data.volumes || []).length) { nb.started = true; nb.vol = nb.lastVol = (defaultVolume() || data.volumes[0]).id; }
+  if (!nb.vol && !nb.q.trim() && !nb.unit && active.length) nb.vol = active[0].id;
+  // Subject filter: every unit code used, named by its subject.
+  const us = $('nb-unit'); us.innerHTML = '';
+  us.append(new Option('All subjects', ''));
+  const units = [...new Set([...all.map(e => e.unit).filter(Boolean), ...liveSubjects().map(s => s.code).filter(Boolean)])].sort();
+  for (const u of units) { const n = all.filter(e => e.unit === u).length; us.append(new Option(`${unitName(u)}${unitName(u) !== u ? ' (' + u + ')' : ''} · ${n}`, u)); }
+  us.value = nb.unit;
+  // Volumes
+  side.innerHTML = '';
+  const searching = !!(nb.q.trim() || nb.unit || !nb.vol);
+  const vi = v => {
+    const es = NB.entriesIn(v, all), sp = NB.span(es);
+    const b = el('button', 'vi s' + v.colour + (nb.vol === v.id && !searching ? ' on' : '') + (v.archived ? ' arch' : ''));
+    b.type = 'button';
+    b.append(el('span', 'dot'), el('b', '', v.name), el('span', 'n', String(es.length)),
+      el('span', 's', [v.archived && v.group, sp ? `p.${sp.lo}–${sp.hi}` : 'no pages yet', v.desc].filter(Boolean).join(' · ')));
+    b.onclick = () => nbPickVolume(v.id);
+    return b;
+  };
+  const head = el('div', 'vl-h'); head.append(el('span', '', 'Volumes'));
+  const nw = el('button', 'linkish', '+ New'); nw.type = 'button'; nw.onclick = () => openVolume(null); head.append(nw);
+  side.append(head);
+  if (!active.length) side.append(el('div', 'empty', archived.length ? 'No active volume.' : 'No volumes yet. Add one, or import your Foolscap Volumes file.'));
+  for (const v of active) side.append(vi(v));
+  if (archived.length) {
+    const open = nb.showArch || archived.some(v => v.id === nb.vol);
+    const t = el('button', 'vl-h arch-t'); t.type = 'button';
+    t.append(el('span', '', `Archived (${archived.length})`), el('span', '', open ? '▾' : '▸'));
+    t.onclick = () => { nb.showArch = !open; renderNotebooks(); };
+    side.append(t);
+    if (open) for (const v of archived) side.append(vi(v));
+  }
+  // Next free page, and skipped page numbers
+  const dv = defaultVolume(), nx = $('nb-next'); nx.innerHTML = '';
+  if (dv) {
+    const g = NB.gaps(dv, all);
+    nx.append(document.createTextNode('Next free page: '), el('b', '', 'p.' + NB.nextFreePage(dv, all)), document.createTextNode(' in ' + dv.name + '.'));
+    if (g.length) nx.append(el('br'), document.createTextNode(`${g.length} skipped in ${dv.name}: ${g.slice(0, 4).map(([a, b]) => a === b ? 'p.' + a : `p.${a}–${b}`).join(', ')}${g.length > 4 ? '…' : ''}`));
+  } else nx.textContent = 'Add a volume to start logging pages.';
+  const main = $('nb-main'); main.innerHTML = '';
+  if (searching) renderNbSearch(main); else renderNbVolume(main, volById(nb.vol));
+}
+
+function tagChips(entries, current, onPick) {
+  const row = el('div', 'fchips');
+  const tags = NB.tagCounts(entries);
+  if (!tags.length) return null;
+  const chip = (label, val, n) => {
+    const b = el('button', 'fchip' + ((current || '') === val ? ' on' : ''), label); b.type = 'button';
+    if (n !== undefined) b.append(el('small', '', String(n)));
+    b.onclick = () => onPick(val); row.append(b);
+  };
+  chip('All', '');
+  for (const t of tags.slice(0, 14)) chip(t.tag, t.tag.toLowerCase(), t.n);
+  return row;
+}
+const withTag = (es, tag) => tag ? es.filter(e => (e.tags || []).some(t => t.toLowerCase() === tag)) : es;
+
+function renderNbVolume(main, v) {
+  if (!v) { main.append(el('div', 'card empty', 'No volumes yet. Add one with "+ Volume", or import your Foolscap Volumes file (Import).')); return; }
+  const es = NB.entriesIn(v, data.entries), sp = NB.span(es);
+  const head = el('div', 'card s' + v.colour); head.style.padding = '16px 20px';
+  const top = el('div', 'vhead');
+  top.append(el('span', 'dot'), el('h2', '', v.name));
+  if (v.desc) top.append(el('span', 'muted', v.desc));
+  if (v.group) top.append(el('span', 'tag', v.group));
+  if (v.archived) top.append(el('span', 'status-pill', 'Archived'));
+  top.append(el('span', 'grow'));
+  const B = (label, fn) => { const b = el('button', 'btn small', label); b.type = 'button'; b.onclick = fn; top.append(b); };
+  if (!v.archived) B('+ Page entry', () => openEntry(null, { volume: v.id }));
+  B('Edit', () => openVolume(v.id));
+  B(v.archived ? 'Unarchive' : 'Archive', () => putVolume(v.id, { archived: !v.archived }, v.archived ? 'Unarchived' : 'Archived: still searchable'));
+  const st = el('div', 'vstats');
+  const stat = (val, label) => { const d = el('span', '', label); d.prepend(el('b', '', String(val))); st.append(d); };
+  stat(es.length, es.length === 1 ? 'entry' : 'entries');
+  if (sp) { stat(`p.${sp.lo}–${sp.hi}`, 'page range'); stat(sp.pages, 'pages'); }
+  stat(new Set(es.map(e => e.unit).filter(Boolean)).size, 'units');
+  stat(es.filter(e => e.task && taskById(e.task)).length, 'linked to tasks');
+  if (!v.archived) stat('p.' + NB.nextFreePage(v, data.entries), 'next free page');
+  head.append(top, st);
+  main.append(head);
+  const chips = tagChips(es, nb.tag, t => { nb.tag = t; renderNotebooks(); });
+  if (chips) main.append(chips); else main.append(el('div', '', '')).style.height = '12px';
+  if (!es.length) { main.append(el('div', 'card empty', 'No pages logged in this volume yet.')); return; }
+  const shown = withTag(es, nb.tag);
+  const items = shown.map(e => ({ k: (NB.pageRange(e.pages) || [Infinity])[0], node: () => nbCard(e) }));
+  if (!nb.tag) for (const [a, b] of NB.gaps(v, data.entries)) items.push({ k: a - 0.5, node: () => gapCard(v, a, b) });
+  items.sort((x, y) => x.k - y.k);
+  const grid = el('div', 'pgrid');
+  for (const it of items) grid.append(it.node());
+  main.append(grid);
+}
+
+function nbCard(e) {
+  const c = el('div', 'pc'); c.tabIndex = 0; c.setAttribute('role', 'button');
+  c.onclick = () => openEntry(e.id); c.onkeydown = ev => { if (ev.key === 'Enter') openEntry(e.id); };
+  const pn = el('div', 'pn'); pn.append(el('span', '', NB.fmtPages(e.pages)));
+  const n = NB.pageCount(e.pages); if (n) pn.append(el('small', '', n + ' pp'));
+  c.append(pn);
+  const u = unitPill(e.unit); if (u) { const d = el('div'); d.append(u); c.append(d); }
+  c.append(el('div', 'ti', e.title));
+  const body = (e.body || '').trim();
+  if (body) c.append(el('div', 'bd', /^https?:\/\/\S+$/.test(body) ? '🔗 ' + body.replace(/^https?:\/\//, '') : body));
+  const ft = el('div', 'ft'); const tg = el('span'); tg.append(...tagEls(e)); ft.append(tg);
+  const t = e.task && taskById(e.task);
+  if (t) { const l = el('span', 'lk', (t.done ? '✓ ' : '◷ ') + t.title); l.title = 'Written for the task: ' + t.title; ft.append(l); }
+  else if (e.updatedAt) ft.append(el('span', 'nw', 'Edited ' + shortDate(e.updatedAt)));
+  c.append(ft);
+  return c;
+}
+function gapCard(v, a, b) {
+  const c = el('button', 'pc gap'); c.type = 'button';
+  c.append(el('b', '', a === b ? `p.${a}` : `p.${a}–${b}`), el('span', '', 'Not logged yet · '), el('span', 'linkish', 'Add entry'));
+  c.onclick = () => openEntry(null, { volume: v.id, pages: a === b ? String(a) : `${a} - ${b}` });
+  return c;
+}
+function nbRow(e, o) {
+  o = o || {};
+  const r = el('div', 'nrow'); r.tabIndex = 0;
+  r.onclick = () => openEntry(e.id); r.onkeydown = ev => { if (ev.key === 'Enter') openEntry(e.id); };
+  r.append(el('span', 'pg', NB.fmtPages(e.pages)));
+  const mid = el('div'); mid.append(hlInto(el('div'), e.title, o.q));
+  const meta = el('div', 'meta');
+  if (!o.noUnit) { const u = unitPill(e.unit); if (u) meta.append(u, ' '); }
+  meta.append(...tagEls(e));
+  if (meta.childNodes.length) mid.append(meta);
+  if (o.q && e.body && NB.matches({ ...e, title: '', tags: [], unit: '', pages: '' }, o.q)) mid.append(hlInto(el('div', 'meta'), trunc(e.body, 120), o.q));
+  const right = el('span', 'r');
+  const tk = e.task && taskById(e.task);
+  if (tk) right.append(el('span', 'lk', (tk.done ? '✓ ' : '◷ ') + trunc(tk.title, 32)));
+  right.append(volBadge(volById(e.volume)));
+  r.append(mid, right);
+  return r;
+}
+
+function renderNbSearch(main) {
+  const q = nb.q.trim();
+  const base = NB.search(data.entries, q, { unit: nb.unit || null });
+  const hits = withTag(base, nb.tag);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const tasks = q ? data.tasks.filter(t => {
+    const s = subjectOf(t);
+    if (nb.unit && !(s && s.code === nb.unit)) return false;
+    const hay = (t.title + ' ' + (t.notes || '') + ' ' + (s ? s.name + ' ' + (s.code || '') : '')).toLowerCase();
+    return words.every(w => hay.includes(w));
+  }).slice(0, 40) : [];
+  const sum = el('div', 'card'); sum.style.cssText = 'margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+  const txt = el('span');
+  txt.append(el('b', '', `${hits.length} page entr${hits.length === 1 ? 'y' : 'ies'}`));
+  if (q) txt.append(el('span', 'muted', ' and '), el('b', '', `${tasks.length} task${tasks.length === 1 ? '' : 's'}`));
+  txt.append(el('span', 'muted', (q ? ` match “${q}”` : '') + (nb.unit ? ` in ${unitName(nb.unit)}` : '') + ', in every volume, archived ones too'));
+  const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
+  clr.onclick = () => { nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; nb.vol = nb.lastVol || (defaultVolume() || {}).id || null; renderNotebooks(); };
+  sum.append(txt, el('span', 'grow'), clr);
+  main.append(sum);
+  const chips = tagChips(base, nb.tag, t => { nb.tag = t; renderNotebooks(); });
+  if (chips) main.append(chips);
+  const box = el('div', 'card');
+  const { active, archived } = volumesSorted();
+  for (const v of [...active, ...archived]) {
+    const es = hits.filter(e => e.volume === v.id).sort(NB.byPage);
+    if (!es.length) continue;
+    const g = el('div', 'res-group');
+    const h = el('h4'); h.append(volBadge(v), el('span', '', [v.group, v.desc].filter(Boolean).join(' · ') + ` · ${es.length}`));
+    g.append(h);
+    for (const e of es) g.append(nbRow(e, { q, noUnit: !!nb.unit }));
+    box.append(g);
+  }
+  if (tasks.length) {
+    const g = el('div', 'res-group'); g.append(el('h4', '', 'Tasks'));
+    for (const t of tasks) g.append(taskRow(t, dateChips(t, { doneNoDue: true })));
+    box.append(g);
+  }
+  if (!hits.length && !tasks.length) box.append(el('div', 'empty', 'Nothing found.'));
+  main.append(box);
+}
+
+// ── Page entry dialog ──
+function openEntry(id, preset) {
+  entryEditId = id;
+  const p = preset || {};
+  const dv = volById(p.volume) || (nb.vol && volById(nb.vol) && !volById(nb.vol).archived ? volById(nb.vol) : null) || defaultVolume();
+  const e = id ? entryById(id) : { volume: dv ? dv.id : null, pages: '', unit: nb.unit || '', title: '', body: '', tags: [], task: null, ...p };
+  if (!e) return;
+  if (!(data.volumes || []).length) { toast('Add a volume first'); openVolume(null); return; }
+  $('e-dlg-title').textContent = id ? 'Page entry' : 'New page entry';
+  const vs = $('e-vol'); vs.innerHTML = '';
+  const { active, archived } = volumesSorted();
+  for (const v of [...active, ...archived]) if (!v.archived || v.id === e.volume) vs.append(new Option(v.name + (v.archived ? ' (archived)' : ''), v.id));
+  vs.value = e.volume || '';
+  if (!id && !p.pages && vs.value) e.pages = String(NB.nextFreePage(volById(vs.value), data.entries));
+  $('e-pages').value = e.pages;
+  $('e-unit').value = e.unit || '';
+  const ul = $('e-units'); ul.innerHTML = '';
+  const units = [...new Set([...liveSubjects().map(s => s.code).filter(Boolean), ...(data.entries || []).map(x => x.unit).filter(Boolean)])].sort();
+  for (const u of units) { const o = document.createElement('option'); o.value = u; o.label = unitName(u); ul.append(o); }
+  const tl = $('e-tag-list'); tl.innerHTML = '';
+  for (const t of NB.tagCounts(data.entries || [])) { const o = document.createElement('option'); o.value = t.tag; tl.append(o); }
+  $('e-tags').value = (e.tags || []).join(', ');
+  $('e-title').value = e.title;
+  $('e-body').value = e.body || '';
+  entryTaskOptions(e.task);
+  $('e-del').hidden = !id;
+  entryHints();
+  $('entry-dlg').showModal();
+}
+// Tasks to link: the unit's subject's tasks first, then the latest others.
+function entryTaskOptions(keep) {
+  const sel = $('e-task'); const cur = keep !== undefined ? keep : sel.value;
+  sel.innerHTML = ''; sel.append(new Option('None', ''));
+  const u = $('e-unit').value.trim().toUpperCase().replace(/\s+/g, '');
+  const s = data.subjects.find(x => x.code && x.code === u);
+  const recent = (a, b) => String(b.date || b.updatedAt || '').localeCompare(String(a.date || a.updatedAt || ''));
+  const mine = s ? data.tasks.filter(t => t.subject === s.id).sort(recent) : [];
+  const others = data.tasks.filter(t => !mine.includes(t)).sort(recent).slice(0, 40);
+  const add = t => sel.append(new Option((t.done ? '✓ ' : '') + trunc(t.title, 60) + (t.date ? ' · ' + fmtShortDay(t.date) : ''), t.id));
+  for (const t of mine) add(t);
+  if (cur && !mine.some(t => t.id === cur) && !others.some(t => t.id === cur) && taskById(cur)) add(taskById(cur));
+  for (const t of others) add(t);
+  sel.value = cur && taskById(cur) ? cur : '';
+}
+function entryHints() {
+  const h = $('e-pages-hint'); h.innerHTML = ''; h.className = 'full hint';
+  const v = volById($('e-vol').value); if (!v) return;
+  const probe = { id: entryEditId, volume: v.id, pages: $('e-pages').value };
+  const clash = NB.overlaps(probe, data.entries || []);
+  if (clash.length) { h.classList.add('e-warn'); h.textContent = `Already logged on these pages: ${clash.map(x => NB.fmtPages(x.pages) + ' ' + x.title).slice(0, 3).join('; ')}. You can still save it.`; }
+  else h.textContent = `Next free page in ${v.name}: p.${NB.nextFreePage(v, (data.entries || []).filter(x => x.id !== entryEditId))}`;
+}
+async function saveEntryForm(ev) {
+  ev.preventDefault();
+  const body = { volume: $('e-vol').value, pages: $('e-pages').value, unit: $('e-unit').value, title: $('e-title').value,
+                 body: $('e-body').value, tags: $('e-tags').value, task: $('e-task').value || null };
+  try {
+    const id = entryEditId;
+    const r = await api(id ? 'PUT' : 'POST', id ? '/api/entries/' + id : '/api/entries', body);
+    if (id) Object.assign(entryById(id), r); else data.entries.push(r);
+    $('entry-dlg').close(); render();
+    toast(id ? 'Saved' : `Logged ${NB.fmtPages(r.pages)} in ${volById(r.volume).name}`);
+  } catch (e) { toast(e.message, { bad: true }); }
+  return false;
+}
+async function deleteEntry(id) {
+  const e = entryById(id); if (!e) return;
+  try {
+    await api('DELETE', '/api/entries/' + id);
+    data.entries = data.entries.filter(x => x.id !== id);
+    $('entry-dlg').close(); render();
+    const { id: _i, createdAt, updatedAt, ...back } = e;
+    toast('Page entry deleted', { action: { label: 'Undo', fn: async () => {
+      try { data.entries.push(await api('POST', '/api/entries', back)); render(); } catch (err) { toast(err.message, { bad: true }); }
+    } } });
+  } catch (err) { toast(err.message, { bad: true }); }
+}
+
+// ── Volume dialog ──
+function openVolume(id) {
+  volEditId = id;
+  const last = (data.volumes || []).filter(v => !v.archived).slice(-1)[0];
+  const n = last ? (parseInt(last.name.replace(/\D+/g, ''), 10) || 0) + 1 : 1;
+  const v = id ? volById(id) : { name: 'Volume ' + n, desc: '', startPage: last ? NB.nextFreePage(last, data.entries) : 1,
+                                 colour: ((data.volumes || []).length) % NB.COLOURS, archived: false };
+  if (!v) return;
+  $('v-dlg-title').textContent = id ? 'Volume' : 'New volume';
+  $('v-name').value = v.name; $('v-desc').value = v.desc || ''; $('v-group').value = v.group || '';
+  $('v-start').value = Number.isInteger(v.startPage) ? v.startPage : '';
+  $('v-archived').checked = !!v.archived;
+  volColour = v.colour || 0;
+  const sw = $('v-colours'); sw.innerHTML = '';
+  for (let c = 0; c < NB.COLOURS; c++) {
+    const b = el('button', `swatch s${c}${c === volColour ? ' on' : ''}`); b.type = 'button'; b.setAttribute('aria-label', 'Colour ' + (c + 1));
+    b.onclick = () => { volColour = c; for (const x of sw.children) x.classList.toggle('on', x === b); };
+    sw.append(b);
+  }
+  $('v-del').hidden = !id;
+  $('vol-dlg').showModal();
+}
+async function saveVolumeForm(ev) {
+  ev.preventDefault();
+  const sp = $('v-start').value;
+  const body = { name: $('v-name').value, desc: $('v-desc').value, group: $('v-group').value, colour: volColour,
+                 startPage: sp === '' ? null : Number(sp), archived: $('v-archived').checked };
+  try {
+    const id = volEditId;
+    const r = await api(id ? 'PUT' : 'POST', id ? '/api/volumes/' + id : '/api/volumes', body);
+    if (id) Object.assign(volById(id), r); else { data.volumes.push(r); nbPickVolume(r.id); }
+    $('vol-dlg').close(); render(); toast('Saved');
+  } catch (e) { toast(e.message, { bad: true }); }
+  return false;
+}
+async function putVolume(id, patch, msg) {
+  try { Object.assign(volById(id), await api('PUT', '/api/volumes/' + id, patch)); render(); if (msg) toast(msg); }
+  catch (e) { toast(e.message, { bad: true }); }
+}
+async function deleteVolume(id) {
+  const v = volById(id); if (!v) return;
+  const n = NB.entriesIn(v, data.entries).length;
+  if (n && !confirm(`Delete ${v.name} and its ${n} page entr${n === 1 ? 'y' : 'ies'}? This cannot be undone. (Archive keeps them.)`)) return;
+  try {
+    await api('DELETE', '/api/volumes/' + id);
+    data.volumes = data.volumes.filter(x => x.id !== id); data.entries = data.entries.filter(e => e.volume !== id);
+    if (nb.lastVol === id) nb.lastVol = null;
+    $('vol-dlg').close(); render(); toast(v.name + ' deleted');
+  } catch (e) { toast(e.message, { bad: true }); }
+}
+
+// ── Import a Foolscap Volumes file ──
+function openImport() { $('imp-file').value = ''; $('imp-group').value = ''; $('imp-archived').checked = false; $('imp-dlg').showModal(); }
+async function runImport(ev) {
+  ev.preventDefault();
+  const f = $('imp-file').files[0];
+  if (!f) { toast('Pick a file', { bad: true }); return false; }
+  let file;
+  try { file = JSON.parse(await f.text()); } catch { toast('That file is not JSON', { bad: true }); return false; }
+  try {
+    const r = await api('POST', '/api/notebooks/import', { file, group: $('imp-group').value, archived: $('imp-archived').checked });
+    $('imp-dlg').close();
+    nb.started = false;
+    await load();
+    toast(`Imported ${r.added} page entr${r.added === 1 ? 'y' : 'ies'}${r.newVolumes ? ` in ${r.newVolumes} new volume${r.newVolumes === 1 ? '' : 's'}` : ''}${r.skipped ? `, ${r.skipped} already here` : ''}`);
+  } catch (e) { toast(e.message, { bad: true }); }
+  return false;
+}
+
+// ── "Your notes" on an exam card (Settings, Notebooks) ──
+function examNotes(sub) {
+  const es = NB.entriesForSubject(sub, data.entries || []);
+  const d = el('details', 'yn'); d.open = es.length > 0 && es.length <= 12;
+  const pages = es.reduce((n, e) => n + NB.pageCount(e.pages), 0);
+  const s = el('summary', '', 'Your notes '); s.append(el('span', 'muted', es.length ? `${es.length} entr${es.length === 1 ? 'y' : 'ies'} · ${pages} pp` : `none logged for ${sub.code} yet`));
+  d.append(s);
+  if (!es.length) return d;
+  const list = el('div');
+  let tag = '';
+  const draw = () => {
+    list.innerHTML = '';
+    const ch = tagChips(es, tag, t => { tag = t; draw(); });
+    if (ch) list.append(ch);
+    for (const e of withTag(es, tag)) list.append(nbRow(e, { noUnit: true }));
+  };
+  draw();
+  d.append(list);
+  return d;
+}
+
+// ── Ticking a task off: log the pages it took ──
+function setupTookLog(t) {
+  const box = $('took-log');
+  const { active } = volumesSorted();
+  const linked = entriesOfTask(t);
+  box.hidden = !active.length || linked.length > 0;
+  if (box.hidden) return () => null;
+  let on; try { on = localStorage.getItem('studytools.logPages') !== '0'; } catch { on = true; }
+  $('took-log-on').checked = on;
+  const vs = $('took-vol'); vs.innerHTML = '';
+  for (const v of active) vs.append(new Option(v.name, v.id));
+  const dv = defaultVolume(); vs.value = dv ? dv.id : active[0].id;
+  const s = subjectOf(t);
+  $('took-tags').value = P.isPaper(t) ? 'PP' : '';
+  const hint = () => {
+    const v = volById(vs.value);
+    $('took-log-hint').textContent = `Next free page in ${v.name} is p.${NB.nextFreePage(v, data.entries)}. Saves as ` +
+      `${s && s.code ? s.code + ' · ' : ''}${t.title}, linked to this task.` + (s && !s.code ? ` (${s.name} has no module code, so the entry has no unit.)` : '');
+  };
+  const fill = () => { $('took-pages').value = String(NB.nextFreePage(volById(vs.value), data.entries)); hint(); };
+  vs.onchange = fill;
+  const show = () => { $('took-log-form').hidden = !$('took-log-on').checked; };
+  $('took-log-on').onchange = () => { show(); try { localStorage.setItem('studytools.logPages', $('took-log-on').checked ? '1' : '0'); } catch {} };
+  fill(); show();
+  return () => $('took-log-on').checked && $('took-pages').value.trim()
+    ? { volume: vs.value, pages: $('took-pages').value, unit: s && s.code ? s.code : '', title: t.title, tags: $('took-tags').value, task: t.id }
+    : null;
+}
+
 function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
-  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderSubjects(); renderSettings();
+  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderNotebooks(); renderSubjects(); renderSettings();
   updateBadge();
 }
 

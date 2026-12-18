@@ -369,6 +369,7 @@ stay read only. The tools:
 | `find_free_slots` | Free slots long enough for a task or a length |
 | `plan_tasks` | Auto-plan (or replan given tasks) within your limits; only a suggestion unless `apply` |
 | `list_exams`, `create_subject` | Exams from the calendar; a new subject |
+| `list_volumes`, `find_pages`, `add_page_entry` | Notebooks: volumes and next free pages; where something was written down; log pages (at the next free page unless given) |
 | `list_reminders`, `create_reminder`, `update_reminder`, `delete_reminder` | The reminders list in Google Tasks |
 | `sync_with_google` | Sync with Google Tasks now |
 
@@ -488,6 +489,46 @@ Not yet: re-planning by itself when you skip or move a session.
 - Studytools doesn't plan papers by itself: you drag them onto the week, or pick one to see
   suggested slots.
 
+## Notebooks
+
+The **Notebooks** tab logs your handwritten foolscap pages, so you can find where you wrote
+something down. It replaces the separate Foolscap Volumes page and keeps its data in
+Studytools, so it works on the phone too.
+
+- **A volume** is one physical stack of pages: a name, a description, its first page
+  number, a colour, and optionally a group (like "Matriculation"). Archive a full one: it
+  folds away under "Archived" and takes no new pages, but stays searchable.
+- **A page entry** is a page or a range (`126 - 129`, `163`) in a volume, with a unit code
+  (MAT1211), a title, notes and tags. A page you log twice is flagged but can still be
+  saved. Each volume shows its pages in order, with the page numbers you skipped as
+  "Not logged yet" slots, and the sidebar names the next free page.
+- **Subjects link by module code**: an entry whose unit code is a subject's code belongs
+  to that subject. The Subjects page shows each subject's number of entries, which opens
+  them in Notebooks.
+- **Tasks**: when you tick a task off, the "How long did it take?" sheet can log the pages
+  you wrote for it ("Log it in my notebook"), starting at the next free page of your
+  current volume. The entry is linked to the task, and the task shows a ✎ chip with its
+  pages (Vol 2 p.225–233) everywhere it is listed. The entry sheet can also link a task.
+- **Search** finds entries in every volume, archived ones too, by words in the title,
+  notes, unit or tags, or by a page number inside a range. It also lists the tasks that
+  match. The subject filter and the tag chips narrow it down.
+- **Your notes on exam cards** (off by default; Settings → Notebooks): each exam card lists
+  the entries for its subject's code, with tag filters and their volumes.
+- **Import** (Notebooks, or Settings → Notebooks) reads a Foolscap Volumes data file. A
+  volume with the same name takes the new pages and pages already here are skipped, so a
+  file can be imported again safely. Give a group and tick "Import as archived" for old
+  sets such as the matriculation booklets. The old app's colours become the nearest of the
+  six subject colours.
+- The Claude connector can search and log pages: `list_volumes`, `find_pages`,
+  `add_page_entry`.
+
+## Subjects after the semester
+
+Archive a subject on the Subjects page when its semester is over. It leaves the subject
+pickers (the task sheet, select mode, the exam card's "give a subject this code") so they
+only show this semester's units. Its tasks, statistics and notebook pages stay, and it
+waits under "Archived subjects", where Unarchive brings it back.
+
 ## Study Time in Google Calendar
 
 Turn it on in **Settings → Google account → Study Time in Google Calendar**: pick the
@@ -573,6 +614,7 @@ Undo puts the reminder back and removes the task.
 | `server.js` | HTTP server (built-in modules only): page, docs, `/healthz`, `/api/*`, data store |
 | `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600), reading Google Calendar, the Google Tasks calls |
 | `sync.js` | Two-way sync of study tasks with a Google Tasks list (merge and runner) |
+| `notebooks.js` | Notebooks logic shared by the page and the server: page ranges, volume and entry checks, next free page, skipped pages, search, the Foolscap Volumes import |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
 | `studycal.js` | Study Time events: blocks from planned tasks, matched to Studytools' own events and created, moved or deleted |
 | `notify.js` | Which notifications are due now (morning plan, before a session, evening check, quiet hours) |
@@ -580,7 +622,7 @@ Undo puts the reminder back and removes the task.
 | `mcp.js` | The Claude connector: `/mcp` (MCP over Streamable HTTP) and its tools |
 | `mcp-auth.js` | The connector's OAuth sign-in: metadata, registration, the approval page, tokens (`mcp-auth.json`, 0600) |
 | `sw.js` | Service worker: shows the notifications and opens the app when one is tapped |
-| `index.html` | The page: Today, Week, Tasks, Subjects and Settings |
+| `index.html` | The page: Today, Week, Tasks, Exams, Notebooks, Reminders, Subjects and Settings |
 | `package.json` | The version (shown in the top bar and `/healthz`) and `npm test` |
 | `marked.min.js` | Markdown renderer for the docs page, vendored (no CDN) |
 | `favicon.png`, `apple-touch-icon.png`, `icon-512.png`, `manifest.webmanifest` | Browser and home-screen icons |
@@ -588,7 +630,7 @@ Undo puts the reminder back and removes the task.
 | `deploy/` | The root runner, the unprivileged watcher, the GitHub reporter, and env file templates |
 | `systemd/` | The app's unit, and the runner's and watcher's units |
 | `design/` | The shared design language from Normolo/design-system, and its checks |
-| `planner.test.js`, `server.test.js`, `google.test.js`, `sync.test.js`, `mcp.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
+| `planner.test.js`, `notebooks.test.js`, `server.test.js`, `google.test.js`, `sync.test.js`, `mcp.test.js`, `tests/deploy-test.sh` | Tests (Google ones against a fake Google) |
 
 ## API
 
@@ -596,9 +638,9 @@ Undo puts the reminder back and removes the task.
 |---|---|---|
 | GET | `/` | The page |
 | GET | `/readme` | This README as a themed page (the **Docs** link) |
-| GET | `/healthz` | `{ok, tasks, ts, version, deployed, backups, google: {configured, connected, needsReconnect}, push, mcp: {enabled, connections, lastUsed}}`; `500 {ok:false}` when `data.json` is unreadable |
-| GET | `/api/data` | Everything: `{settings, tasks, subjects, version, deployed}` |
-| PUT | `/api/settings` | Update settings (`eventBuffer`: minutes kept clear around events; auto-plan's `planCap` (minutes a day), `planPapers`, `planFrom`/`planTo` (minutes after midnight), `planBreak`; `weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`) |
+| GET | `/healthz` | `{ok, tasks, pageEntries, ts, version, deployed, backups, google: {configured, connected, needsReconnect}, push, mcp: {enabled, connections, lastUsed}}`; `500 {ok:false}` when `data.json` is unreadable |
+| GET | `/api/data` | Everything: `{settings, tasks, subjects, volumes, entries, version, deployed}` |
+| PUT | `/api/settings` | Update settings (`eventBuffer`: minutes kept clear around events; auto-plan's `planCap` (minutes a day), `planPapers`, `planFrom`/`planTo` (minutes after midnight), `planBreak`; `weekStartsOn`: 0 or 1, `sampleCalendar`: true/false, `calendarChoice`: `{calendarId: shown}`, `tasksList`, `remindersList`: Google Tasks list ids or null, `tasksDatesAs`: `planned` or `due`; `examNotes`: true to list notebook pages on exam cards) |
 | GET | `/auth/google` | Start the Google sign-in (redirects to Google) |
 | GET | `/auth/google/callback` | Where Google sends you back; lands on Settings with `?google=connected` (or `denied`, `expired`, `error`) |
 | GET | `/api/google` | `{configured, missing, redirectUri, connected, email, needsReconnect, calendarAccess, tasksAccess, calendars, taskLists, sync}`. Never a token |
@@ -612,7 +654,10 @@ Undo puts the reminder back and removes the task.
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/merge` | Merge `{ids}` (two or more, the first one kept) into one task; returns `{task, deleted}` |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
-| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null). Deleting one keeps its tasks |
+| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null), `archived`. Deleting one keeps its tasks |
+| POST, PUT, DELETE | `/api/volumes`, `/api/volumes/:id` | Notebook volumes: `name`, `desc`, `startPage`, `colour` (0 to 5), `group`, `archived`. Deleting one deletes its entries |
+| POST, PUT, DELETE | `/api/entries`, `/api/entries/:id` | Page entries: `volume`, `pages` (`126 - 129`), `unit`, `title`, `body`, `tags` (list or comma text), `task` (a task id or null) |
+| POST | `/api/notebooks/import` | Import a Foolscap Volumes file: `{file, group, archived}` → `{newVolumes, added, skipped}` |
 | GET | `/api/push` | Notifications: `{publicKey, devices: [{id, label, added, endpoint}], last}` |
 | POST | `/api/push/subscribe` | Turn notifications on for a device: `{subscription, tz}` (the browser's push subscription and time zone) |
 | DELETE | `/api/push/devices/:id` | Turn them off for a device |
@@ -646,6 +691,21 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.13.0 — 2026-12-18
+- **Notebooks**: a new tab for the handwritten foolscap volumes, in place of the separate
+  Foolscap Volumes page. It has volumes (archive, groups), page entries with unit codes and
+  tags, page cards in order with skipped pages shown, the next free page, a tag filter, and
+  search across every volume and the tasks.
+- **Log pages when ticking a task off**: the time-taken sheet can save a linked entry at the
+  next free page. Linked pages show on the task as a ✎ chip.
+- **Your notes** on exam cards lists the subject's notebook pages. It is off until you turn
+  it on in Settings → Notebooks.
+- **Import** a Foolscap Volumes data file (as archived, in a group, if you like). Importing
+  the same file twice adds nothing.
+- **Archive a subject** after its semester: it leaves the subject pickers and keeps its
+  tasks and pages.
+- Claude connector: `list_volumes`, `find_pages`, `add_page_entry`.
 
 ### v0.12.0 — 2026-12-14
 - **Duplicate a task**: a Duplicate button on a selected task and in the edit dialog opens
