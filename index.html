@@ -500,6 +500,23 @@
   @media (max-width: 720px) { #took-dlg .took-actions > .btn.primary { display: block; background: var(--accent); color: var(--on-accent); font-weight: 600; } #took-dlg .took-actions #took-skip { display: none; } }
   .rem-row { flex-wrap: nowrap; }
   .took-line { flex-basis: 100%; margin: -2px 0 4px 2px; }
+  /* Subjects: one aligned row per subject, across the page */
+  .subj-head, .subj-row { display: grid; grid-template-columns: 150px minmax(180px, 1.3fr) 96px 64px minmax(240px, 2fr) 170px 160px;
+    gap: 8px 16px; align-items: center; }
+  .subj-head { color: var(--muted); font-size: 12px; padding: 0 0 6px; }
+  .subj-row { padding: 8px 0; border-top: 1px solid var(--border); }
+  .subj-row .took-line { margin: 0; flex-basis: auto; }
+  .subj-row input { width: 100%; min-width: 0; }
+  .subj-row .acts { display: flex; gap: 8px; justify-content: flex-end; }
+  .subj-row .open-n { font-variant-numeric: tabular-nums; }
+  .subj-add { max-width: 640px; }
+  @media (max-width: 1100px) {
+    .subj-head { display: none; }
+    .subj-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .subj-row .took-line { flex-basis: 100%; order: 9; }
+    .subj-row .subj-name { flex: 1; width: auto; }
+    .subj-row .acts:empty, .subj-row .nb-cell:empty, .subj-row .took-line:empty { display: none; }
+  }
   .rem-row .tt { flex-basis: 0; }
   .rem-row > .btn { flex: none; }
   .rem-pill { --c: var(--ds-yellow); }
@@ -849,10 +866,11 @@
 <!-- ═══════════════ SUBJECTS ═══════════════ -->
 <div id="panel-subjects" class="panel">
   <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page. Archive a subject after its semester: it leaves the subject pickers and keeps its tasks and pages.</span></div>
-  <div class="card" style="max-width:640px">
+  <div class="card subj-card">
     <p class="hint" id="took-summary" style="margin-bottom:8px"></p>
+    <div class="subj-head" aria-hidden="true"><span>Colour</span><span>Name</span><span>Code</span><span>Open</span><span>Time taken vs planned</span><span>Notebook</span><span></span></div>
     <div id="subjects-list"></div>
-    <form class="srow" style="margin-top:10px" onsubmit="addSubject(event)">
+    <form class="srow subj-add" style="margin-top:10px" onsubmit="addSubject(event)">
       <input type="text" id="new-subject" placeholder="New subject, e.g. Linear algebra" style="flex:1;width:auto" maxlength="80">
       <button class="btn primary" type="submit">Add</button>
     </form>
@@ -2732,7 +2750,7 @@ function renderSubjects() {
   const archived = data.subjects.filter(s => s.archived);
   for (const s of data.subjects.filter(x => !x.archived)) {
     const r = el('div', 'srow');
-    const name = el('input'); name.type = 'text'; name.value = s.name; name.maxLength = 80; name.style.flex = '1'; name.style.width = 'auto';
+    const name = el('input'); name.type = 'text'; name.value = s.name; name.maxLength = 80; name.className = 'subj-name';
     name.setAttribute('aria-label', 'Subject name');
     name.onchange = () => putSubject(s.id, { name: name.value });
     const sw = el('div', 'swatches');
@@ -2748,12 +2766,13 @@ function renderSubjects() {
     const del = el('button', 'btn small danger', 'Delete'); del.onclick = () => delSubject(s.id);
     const arc = el('button', 'btn small', 'Archive'); arc.title = 'After its semester: out of the subject pickers, tasks and notebook pages kept';
     arc.onclick = () => putSubject(s.id, { archived: true }, `${s.name} archived. It is under "Archived subjects" below.`);
-    r.append(sw, name, code, el('span', 'muted', `${n} open`));
-    const pages = NB.entriesForSubject(s, data.entries || []);
-    if (pages.length) { const pb = el('button', 'nchip', `✎ ${pages.length} notebook entr${pages.length === 1 ? 'y' : 'ies'}`); pb.type = 'button'; pb.onclick = () => goNotebooksUnit(s.code); r.append(pb); }
-    r.append(arc, del);
+    r.className = 'srow subj-row';
     const st = stats.bySubject[s.id];
-    if (st) { const line = el('div', 'hint took-line', tookLine(st)); r.append(line); }
+    const nb = el('div', 'nb-cell');
+    const pages = NB.entriesForSubject(s, data.entries || []);
+    if (pages.length) { const pb = el('button', 'nchip', `✎ ${pages.length} notebook entr${pages.length === 1 ? 'y' : 'ies'}`); pb.type = 'button'; pb.onclick = () => goNotebooksUnit(s.code); nb.append(pb); }
+    const acts = el('div', 'acts'); acts.append(arc, del);
+    r.append(sw, name, code, el('span', 'muted open-n', `${n} open`), el('div', 'hint took-line', st ? tookLine(st) : ''), nb, acts);
     box.append(r);
   }
   if (archived.length) {

@@ -692,6 +692,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.13.1 — 2026-12-19
+- **Subjects** uses the full page width: one aligned row per subject with columns for
+  colour, name, code, open tasks, time taken vs planned, notebook entries and actions.
+  Below 1100px wide it falls back to the stacked layout.
+
 ### v0.13.0 — 2026-12-18
 - **Notebooks**: a new tab for the handwritten foolscap volumes, in place of the separate
   Foolscap Volumes page. It has volumes (archive, groups), page entries with unit codes and
