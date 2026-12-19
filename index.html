@@ -521,6 +521,8 @@
   .chart-card .axis0 { stroke: var(--ds-faint); }
   .chart-card .track { fill: var(--ds-surface); }
   .chart-card .seg { fill: var(--c); }
+  .chart-card .seg.plan, .chart-legend i.plan { opacity: .4; }
+  .chart-card .now-line { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .chart-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
@@ -1171,7 +1173,7 @@ const P = window.Planner;
 if (!P || typeof P.isPaper !== 'function') {
   try { if (!sessionStorage.getItem('studytools.reloaded')) { sessionStorage.setItem('studytools.reloaded', '1'); location.reload(); } } catch {}
 } else { try { sessionStorage.removeItem('studytools.reloaded'); } catch {} }
-let data = { settings: { weekStartsOn: 1, sampleCalendar: true }, tasks: [], subjects: [], volumes: [], entries: [] };
+let data = { settings: { weekStartsOn: 0, sampleCalendar: true }, tasks: [], subjects: [], volumes: [], entries: [] };
 let cal = { key: '', demo: true, events: [] };
 let google = null;                    // what /api/google says: connected, email, calendars ...
 // The Week page: `mode` week or month; `anchor` is the first day of a week
@@ -2857,16 +2859,16 @@ addEventListener('resize', () => { clearTimeout(chartsResize); chartsResize = se
 
 // A: study hours per week, stacked by subject
 function chartWeekly(today, W) {
-  const c = chartCard('Study hours per week', 'Ticked-off tasks by subject, for the time they took (or the time planned).');
-  const n = Math.max(4, Math.min(12, Math.floor((W - 40) / 56)));
-  c.querySelector('.hint').textContent += ` The last ${n} weeks.`;
-  const weeks = P.weeklyStudy(data.tasks, today, n, data.settings.weekStartsOn);
-  if (!weeks.some(w => w.total)) { c.append(el('div', 'empty', `Nothing ticked off in the last ${n} weeks yet.`)); return c; }
-  const H = 260, L = 40, T = 16, B = 24, ch = H - T - B;
-  const max = Math.max(60, ...weeks.map(w => w.total));
+  const c = chartCard('Study hours per week', 'Ticked-off tasks by subject, for the time they took (or the time planned). Right of the dashed line: what is planned and not done yet.');
+  const slots = Math.max(5, Math.min(14, Math.floor((W - 40) / 56)));
+  const ahead = Math.min(4, Math.floor(slots / 4)), n = slots - ahead;
+  const weeks = P.weeklyStudy(data.tasks, today, n, data.settings.weekStartsOn, ahead);
+  if (!weeks.some(w => w.total || w.planned)) { c.append(el('div', 'empty', `Nothing ticked off or planned in these ${slots} weeks yet.`)); return c; }
+  const H = 270, L = 40, T = 26, B = 24, ch = H - T - B;
+  const max = Math.max(60, ...weeks.map(w => w.total + w.planned));
   const step = [1, 2, 3, 5, 10, 15, 20].find(h => max / 60 / h <= 5) || 30;
   const top = Math.ceil(max / 60 / step) * step;
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Study hours per week' });
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Study hours per week, done and planned' });
   for (let h = 0; h <= top; h += step) {
     const y = T + ch - h / top * ch;
     svg.append(svgEl('line', { x1: L, x2: W, y1: y, y2: y, class: 'grid' }), svgEl('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, h + ' h'));
@@ -2877,19 +2879,26 @@ function chartWeekly(today, W) {
   weeks.forEach((w, i) => {
     const x = L + i * slot + (slot - bw) / 2;
     let y = T + ch;
-    for (const id of order) {
-      const m = w.bySubject[id]; if (!m) continue;
-      used.add(id);
-      const h = m / 60 / top * ch; y -= h;
-      const r = svgEl('rect', { x, y, width: bw, height: Math.max(h - 1, 1), class: 'seg ' + subjCls(id) });
-      svg.append(svgTip(r, `${subjName(id)}: ${P.fmtLength(m)}, week of ${fmtDayMon(w.start)}`));
+    for (const [by, plan] of [[w.bySubject, false], [w.plannedBySubject, true]]) {
+      for (const id of order) {
+        const m = by[id]; if (!m) continue;
+        used.add(id);
+        const h = m / 60 / top * ch; y -= h;
+        const r = svgEl('rect', { x, y, width: bw, height: Math.max(h - 1, 1), class: 'seg ' + subjCls(id) + (plan ? ' plan' : '') });
+        svg.append(svgTip(r, `${subjName(id)}: ${P.fmtLength(m)} ${plan ? 'planned' : 'studied'}, week of ${fmtDayMon(w.start)}`));
+      }
     }
-    if (w.total) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total)));
+    if (w.total || w.planned) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total + w.planned)));
     svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmtDayMon(w.start)));
   });
+  // The dashed line: weeks gone by on its left; this week and the ones ahead on its right.
+  const lx = L + (n - 1) * slot;
+  svg.append(svgEl('line', { x1: lx, x2: lx, y1: 4, y2: T + ch, class: 'now-line' }),
+    svgEl('text', { x: lx - 6, y: 12, 'text-anchor': 'end' }, 'Done'), svgEl('text', { x: lx + 6, y: 12 }, 'This week and planned'));
   c.append(svg);
   const lg = el('div', 'chart-legend');
   for (const id of order.filter(x => used.has(x))) { const sp = el('span', subjCls(id)); sp.append(el('i'), document.createTextNode(subjName(id))); lg.append(sp); }
+  const pl = el('span', 'sx'); const pi = el('i', 'plan'); pl.append(pi, document.createTextNode('Faded: planned, not done yet')); lg.append(pl);
   c.append(lg);
   return c;
 }
@@ -3471,7 +3480,7 @@ function updateBadge() {
 }
 
 function renderSettings() {
-  $('s-week-start').value = String(data.settings.weekStartsOn ?? 1);
+  $('s-week-start').value = String(data.settings.weekStartsOn ?? 0);
   $('s-buffer').value = String(buffer());
   const fill = (id, opts, v) => { const sel = $(id); sel.innerHTML = ''; for (const [l, x] of opts) sel.append(new Option(l, x)); sel.value = String(v); };
   const st = data.settings;

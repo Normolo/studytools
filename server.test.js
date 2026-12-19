@@ -52,7 +52,7 @@ test('healthz is ok on a fresh install', async () => {
 test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
+  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, weekStartV: 2, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
     planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15,
     notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420,
     studyCalendar: null, studyEvents: 'merged', examNotes: false });

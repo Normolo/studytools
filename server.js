@@ -62,7 +62,8 @@ function appVersion() {
 // ---------------------------------------------------------------------------
 const THEMES = ['auto', 'light', 'dark'];
 const DEFAULT_SETTINGS = {
-  weekStartsOn: 1,          // 0 = Sunday, 1 = Monday
+  weekStartsOn: 0,          // 0 = Sunday, 1 = Monday
+  weekStartV: 2,            // v0.14.1 moved every week to start on Sunday, once (Beva asked)
   sampleCalendar: true,     // show sample calendar events until Google Calendar is connected
   calendarChoice: {},       // Google calendar id -> shown or not; a calendar not in here follows Google's own tick
   tasksList: null,          // Google Tasks list synced with the study tasks
@@ -120,8 +121,10 @@ function loadData() {
   }
   if (dataFault) log('info', 'data.json is readable again: saves re-enabled');
   dataFault = null;
+  const settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
+  if (parsed.settings && parsed.settings.weekStartV !== 2) { settings.weekStartsOn = 0; settings.weekStartV = 2; }
   return {
-    settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+    settings,
     tasks:    Array.isArray(parsed.tasks) ? parsed.tasks : [],
     subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
     gDeleted: Array.isArray(parsed.gDeleted) ? parsed.gDeleted : [],   // Google tasks deleted here, still to delete there

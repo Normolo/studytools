@@ -207,16 +207,22 @@
     }
     return out;
   }
-  // The last `weeks` weeks up to the one holding `today`, oldest first:
-  // [{ start, total, bySubject: { id: minutes } }].
-  function weeklyStudy(tasks, today, weeks, startsOn) {
-    const n = weeks || 10, first = addDays(weekStart(today, startsOn), -7 * (n - 1));
-    const out = Array.from({ length: n }, (_, i) => ({ start: addDays(first, 7 * i), total: 0, bySubject: {} }));
-    for (const e of studyLog(tasks)) {
-      const i = Math.floor(daysBetween(first, e.date) / 7);
-      if (i < 0 || i >= n) continue;
-      out[i].total += e.minutes;
-      out[i].bySubject[e.subject] = (out[i].bySubject[e.subject] || 0) + e.minutes;
+  // The last `weeks` weeks up to the one holding `today`, then `ahead` more,
+  // oldest first: [{ start, total, bySubject, planned, plannedBySubject }].
+  // total = studied (ticked off); planned = open tasks planned from today on.
+  function weeklyStudy(tasks, today, weeks, startsOn, ahead) {
+    const n = (weeks || 10) + (ahead || 0), first = addDays(weekStart(today, startsOn), -7 * ((weeks || 10) - 1));
+    const out = Array.from({ length: n }, (_, i) => ({ start: addDays(first, 7 * i), total: 0, bySubject: {}, planned: 0, plannedBySubject: {} }));
+    const put = (date, subject, minutes, plan) => {
+      const i = Math.floor(daysBetween(first, date) / 7);
+      if (i < 0 || i >= n) return;
+      const w = out[i], by = plan ? w.plannedBySubject : w.bySubject;
+      if (plan) w.planned += minutes; else w.total += minutes;
+      by[subject] = (by[subject] || 0) + minutes;
+    };
+    for (const e of studyLog(tasks)) put(e.date, e.subject, e.minutes, false);
+    for (const t of tasks || []) {
+      if (!t.done && validDate(t.date) && t.date >= today && t.minutes > 0) put(t.date, t.subject || '', t.minutes, true);
     }
     return out;
   }

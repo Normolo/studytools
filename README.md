@@ -692,6 +692,13 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.14.1 — 2026-12-19
+- Weeks start on **Sunday** everywhere (Week and Month pages, planning, the charts). The
+  stored setting is moved to Sunday once on upgrade; Settings → "Week starts on" can still
+  change it.
+- **Study hours per week** also shows the coming weeks: open tasks planned from today on,
+  faded, right of a dashed line that separates past weeks from this week and the plan.
+
 ### v0.14.0 — 2026-12-19
 - **Subjects** has four statistics charts under the table, drawn from ticked-off tasks:
   study hours per week (stacked by subject), estimate accuracy (quicker or longer than
