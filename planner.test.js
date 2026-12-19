@@ -229,3 +229,23 @@ test('time taken: kept on a done task, cleared when it is undone, and summed per
   assert.deepStrictEqual(st.all, { count: 3, planned: 150, actual: 165 });
   assert.deepStrictEqual(st.bySubject.a, { count: 2, planned: 90, actual: 120 });
 });
+
+test('subject statistics: weekly hours, study days and work left before exams', () => {
+  const tasks = [
+    { subject: 'a', minutes: 60, actual: 90, done: true, date: '2026-12-15' },
+    { subject: 'b', minutes: 30, done: true, date: '2026-12-14' },
+    { subject: 'a', minutes: 60, done: true, date: '2026-12-08' },
+    { subject: 'a', minutes: 60, done: true, completed: '2026-12-17T10:00:00Z' },
+    { subject: 'a', minutes: 45, done: false },
+    { subject: 'b', minutes: 60, done: true, date: '2026-09-01' },
+  ];
+  const w = P.weeklyStudy(tasks, '2026-12-18', 2, 1);
+  assert.deepStrictEqual(w.map(x => x.start), ['2026-12-07', '2026-12-14']);
+  assert.deepStrictEqual(w[1], { start: '2026-12-14', total: 180, bySubject: { a: 150, b: 30 } });
+  assert.strictEqual(w[0].total, 60);
+  assert.deepStrictEqual(P.studyDays(tasks, '2026-12-14', '2026-12-15'), { '2026-12-14': 30, '2026-12-15': 90 });
+  const subjects = [{ id: 'a', name: 'Rings', code: 'MAT2201' }, { id: 'b', name: 'OOP' }, { id: 'c', name: 'Old', archived: true }];
+  const exams = [{ name: 'Rings Exam', code: 'MAT2201', date: '2027-01-20' }, { name: 'Old', date: '2027-01-02' }];
+  const wl = P.workLeft(tasks, subjects, exams, '2026-12-18');
+  assert.deepStrictEqual(wl.map(r => [r.subject.id, r.openMinutes, r.days]), [['a', 45, 33]]);
+});

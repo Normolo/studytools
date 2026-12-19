@@ -510,6 +510,34 @@
   .subj-row .acts { display: flex; gap: 8px; justify-content: flex-end; }
   .subj-row .open-n { font-variant-numeric: tabular-nums; }
   .subj-add { max-width: 640px; }
+  /* Subjects: statistics charts */
+  .subj-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .chart-card h3 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+  .chart-card .hint { margin-bottom: 12px; }
+  .chart-card svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+  .chart-card svg text { font-family: var(--ds-font); font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  .chart-card svg text.lbl { fill: var(--text); font-size: 12px; }
+  .chart-card .grid { stroke: var(--border); }
+  .chart-card .axis0 { stroke: var(--ds-faint); }
+  .chart-card .track { fill: var(--ds-surface); }
+  .chart-card .seg { fill: var(--c); }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .chart-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .wl-row { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 84px minmax(150px, 190px); gap: 12px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .wl-bar { height: 16px; border-radius: var(--ds-radius-xs); background: var(--ds-surface); overflow: hidden; }
+  .wl-bar > i { display: block; height: 100%; background: var(--c); border-radius: var(--ds-radius-xs); }
+  .wl-row .wl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wl-row .wl-exam { color: var(--muted); font-size: 12px; }
+  .wl-row .wl-exam.soon { color: var(--ds-warn); }
+  .heat .h0 { fill: var(--ds-surface); }
+  .heat .h1 { fill: color-mix(in srgb, var(--ds-good) 30%, var(--ds-surface)); }
+  .heat .h2 { fill: color-mix(in srgb, var(--ds-good) 55%, var(--ds-surface)); }
+  .heat .h3 { fill: color-mix(in srgb, var(--ds-good) 80%, var(--ds-surface)); }
+  .heat .h4 { fill: var(--ds-good); }
+  .heat .today { stroke: var(--text); stroke-width: 1.5; }
+  @media (max-width: 1100px) { .subj-charts { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) { .subj-row .subj-name { flex: 1 1 160px; } .wl-row { grid-template-columns: 1fr 70px; } .wl-row .wl-bar { grid-column: 1 / -1; grid-row: 2; } .wl-row .wl-exam { grid-column: 1 / -1; } }
   @media (max-width: 1100px) {
     .subj-head { display: none; }
     .subj-row { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -875,6 +903,7 @@
       <button class="btn primary" type="submit">Add</button>
     </form>
   </div>
+  <div id="subj-charts" class="subj-charts"></div>
 </div>
 
 <!-- ═══════════════ SETTINGS ═══════════════ -->
@@ -1484,6 +1513,7 @@ function showPanel(name) {
   if (name === 'reminders') loadReminders();
   if (name === 'exams') loadExams();
   if (name === 'settings') { renderPush(); renderMcp(); }
+  if (name === 'subjects') renderSubjectCharts();
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -2461,7 +2491,7 @@ async function loadExams(fresh) {
     const r = await api('GET', '/api/exams?today=' + todayStr() + (fresh ? '&fresh=1' : ''));
     exams = { list: r.exams || [], demo: r.demo, loaded: true, error: r.error || null };
   } catch (e) { exams = { ...exams, loaded: true, error: e.message }; }
-  renderExams(); renderTasks(); renderToday(); renderWeek();
+  renderExams(); renderTasks(); renderToday(); renderWeek(); renderSubjectCharts();
 }
 // Exams from today on, soonest first.
 function upcomingExams() { const t = todayStr(); return exams.list.filter(e => e.date >= t); }
@@ -2792,6 +2822,152 @@ function renderSubjects() {
     box.append(d);
   }
 }
+// ── Subjects: statistics charts ─────────────────────────────
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attrs, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function svgTip(e, text) { e.append(svgEl('title', {}, text)); return e; }
+function chartCard(title, hint) {
+  const c = el('div', 'card chart-card');
+  c.append(el('h3', '', title), el('p', 'hint', hint));
+  return c;
+}
+const subjName = id => (data.subjects.find(s => s.id === id) || { name: 'No subject' }).name;
+const subjCls = id => { const s = data.subjects.find(x => x.id === id); return s ? 's' + s.colour : 'sx'; };
+const fmtDayMon = s => fmtDM.format(asDate(s));
+function hoursLabel(min) { const h = min / 60; return (Number.isInteger(h) ? h : h.toFixed(1)) + ' h'; }
+
+function renderSubjectCharts() {
+  const box = $('subj-charts'); if (!box) return;
+  // Charts are drawn at the card's real width, so their text stays at its
+  // true size. Hidden (another tab), nothing is drawn until the tab opens.
+  const bw = box.clientWidth; if (!bw) return;
+  const cols = getComputedStyle(box).gridTemplateColumns.split(' ').length;
+  const W = Math.max(260, Math.floor((bw - 16 * (cols - 1)) / cols) - 40);
+  box.innerHTML = '';
+  const today = todayStr();
+  box.append(chartWeekly(today, W), chartAccuracy(W), chartWorkLeft(today), chartStudyDays(today, W));
+}
+let chartsResize = 0;
+addEventListener('resize', () => { clearTimeout(chartsResize); chartsResize = setTimeout(renderSubjectCharts, 150); });
+
+// A: study hours per week, stacked by subject
+function chartWeekly(today, W) {
+  const c = chartCard('Study hours per week', 'Ticked-off tasks by subject, for the time they took (or the time planned).');
+  const n = Math.max(4, Math.min(12, Math.floor((W - 40) / 56)));
+  c.querySelector('.hint').textContent += ` The last ${n} weeks.`;
+  const weeks = P.weeklyStudy(data.tasks, today, n, data.settings.weekStartsOn);
+  if (!weeks.some(w => w.total)) { c.append(el('div', 'empty', `Nothing ticked off in the last ${n} weeks yet.`)); return c; }
+  const H = 260, L = 40, T = 16, B = 24, ch = H - T - B;
+  const max = Math.max(60, ...weeks.map(w => w.total));
+  const step = [1, 2, 3, 5, 10, 15, 20].find(h => max / 60 / h <= 5) || 30;
+  const top = Math.ceil(max / 60 / step) * step;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Study hours per week' });
+  for (let h = 0; h <= top; h += step) {
+    const y = T + ch - h / top * ch;
+    svg.append(svgEl('line', { x1: L, x2: W, y1: y, y2: y, class: 'grid' }), svgEl('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, h + ' h'));
+  }
+  const slot = (W - L) / weeks.length, bw = Math.min(40, slot * 0.66);
+  const order = [...data.subjects.map(s => s.id), ''];
+  const used = new Set();
+  weeks.forEach((w, i) => {
+    const x = L + i * slot + (slot - bw) / 2;
+    let y = T + ch;
+    for (const id of order) {
+      const m = w.bySubject[id]; if (!m) continue;
+      used.add(id);
+      const h = m / 60 / top * ch; y -= h;
+      const r = svgEl('rect', { x, y, width: bw, height: Math.max(h - 1, 1), class: 'seg ' + subjCls(id) });
+      svg.append(svgTip(r, `${subjName(id)}: ${P.fmtLength(m)}, week of ${fmtDayMon(w.start)}`));
+    }
+    if (w.total) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total)));
+    svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmtDayMon(w.start)));
+  });
+  c.append(svg);
+  const lg = el('div', 'chart-legend');
+  for (const id of order.filter(x => used.has(x))) { const sp = el('span', subjCls(id)); sp.append(el('i'), document.createTextNode(subjName(id))); lg.append(sp); }
+  c.append(lg);
+  return c;
+}
+
+// B: estimate accuracy, quicker or longer than planned, per subject
+function chartAccuracy(W) {
+  const c = chartCard('Estimate accuracy', 'How much longer or quicker tasks took than planned, from the time you give when you tick one off.');
+  const stats = P.timeStats(data.tasks).bySubject;
+  const rows = data.subjects.filter(s => stats[s.id]).map(s => ({ s, st: stats[s.id], pct: Math.round((stats[s.id].actual - stats[s.id].planned) / stats[s.id].planned * 100) }));
+  if (stats['']) rows.push({ s: { id: '', name: 'No subject' }, st: stats[''], pct: Math.round((stats[''].actual - stats[''].planned) / stats[''].planned * 100) });
+  if (!rows.length) { c.append(el('div', 'empty', 'When you tick a task off, say how long it took: each subject then shows here.')); return c; }
+  const rowH = 32, T = 18, H = T + rows.length * rowH + 24, mid = Math.round(W * 0.6), half = W - mid;
+  const maxChars = Math.max(10, Math.floor((mid - 110) / 7));
+  const scale = Math.max(25, ...rows.map(r => Math.abs(r.pct)));
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Estimate accuracy by subject' });
+  svg.append(svgEl('text', { x: mid, y: 10, 'text-anchor': 'middle' }, 'as planned'));
+  rows.forEach((r, i) => {
+    const y = T + i * rowH, w = Math.abs(r.pct) / scale * (half - 40);
+    const x = r.pct < 0 ? mid - w : mid;
+    svg.append(svgEl('text', { x: 0, y: y + 17, class: 'lbl' }, (cut => r.s.name.length > cut ? r.s.name.slice(0, cut - 1) + '…' : r.s.name)(Math.min(maxChars, Math.floor(((r.pct < 0 ? x - 44 : mid) - 10) / 7)))));
+    svg.append(svgTip(svgEl('rect', { x, y: y + 5, width: Math.max(w, 2), height: 16, rx: 3, class: 'seg ' + subjCls(r.s.id) }), tookLine(r.st)));
+    svg.append(svgEl('text', { x: r.pct < 0 ? x - 6 : x + Math.max(w, 2) + 6, y: y + 17, 'text-anchor': r.pct < 0 ? 'end' : 'start', class: 'lbl' },
+      (r.pct > 0 ? '+' : '') + r.pct + '%'));
+  });
+  svg.append(svgEl('line', { x1: mid, x2: mid, y1: T - 2, y2: T + rows.length * rowH, class: 'axis0' }));
+  const by = T + rows.length * rowH + 16;
+  svg.append(svgEl('text', { x: mid - 8, y: by, 'text-anchor': 'end' }, '← quicker'), svgEl('text', { x: mid + 8, y: by }, 'longer →'));
+  c.append(svg);
+  return c;
+}
+
+// C: open work per subject before its exam
+function chartWorkLeft(today) {
+  const c = chartCard('Work left before each exam', 'Open task hours per subject, next to its next exam.' + (exams.demo ? ' Sample exams until Google is connected.' : ''));
+  const rows = P.workLeft(data.tasks, data.subjects, exams.list, today);
+  if (!rows.length) { c.append(el('div', 'empty', 'No open tasks with a subject.')); return c; }
+  const max = Math.max(60, ...rows.map(r => r.openMinutes));
+  for (const r of rows) {
+    const row = el('div', 'wl-row ' + 's' + r.subject.colour);
+    const nm = el('span', 'wl-name', r.subject.name); nm.title = r.subject.name;
+    const bar = el('div', 'wl-bar'); const fill = el('i'); fill.style.width = (r.openMinutes / max * 100) + '%'; bar.append(fill);
+    bar.title = `${r.openCount} open task${r.openCount === 1 ? '' : 's'}, ${P.fmtLength(r.openMinutes)}`;
+    const ex = el('span', 'wl-exam' + (r.exam && r.days <= 14 ? ' soon' : ''),
+      r.exam ? `Exam ${fmtDayMon(r.exam.date)} · ${r.days === 0 ? 'today' : r.days === 1 ? 'tomorrow' : 'in ' + r.days + ' days'}` : 'No exam found');
+    row.append(nm, bar, el('span', '', r.openMinutes ? hoursLabel(r.openMinutes) + ' open' : 'Nothing open'), ex);
+    c.append(row);
+  }
+  return c;
+}
+
+// D: study days heatmap, the last 26 weeks
+function chartStudyDays(today, W) {
+  const c = chartCard('Study days', 'One square per day. Darker means more time studied.');
+  const cell = W < 500 ? 14 : 19, gap = W < 500 ? 3 : 4, L = 34, T = 20;
+  const weeks = Math.max(8, Math.min(34, Math.floor((W - L) / (cell + gap))));
+  c.querySelector('.hint').textContent = `One square per day for the last ${weeks} weeks. Darker means more time studied.`;
+  const first = P.addDays(P.weekStart(today, data.settings.weekStartsOn), -7 * (weeks - 1));
+  const days = P.studyDays(data.tasks, first, today);
+  const SW = L + weeks * (cell + gap), H = T + 7 * (cell + gap);
+  const svg = svgEl('svg', { viewBox: `0 0 ${SW} ${H}`, width: SW, class: 'heat', role: 'img', 'aria-label': 'Study days' });
+  for (let d = 0; d < 7; d += 2) svg.append(svgEl('text', { x: L - 6, y: T + d * (cell + gap) + 14, 'text-anchor': 'end' }, fmtDN.format(asDate(P.addDays(first, d))).slice(0, 3)));
+  let lastMonth = -1, total = 0, studied = 0;
+  for (let w = 0; w < weeks; w++) {
+    const ws = P.addDays(first, 7 * w), m = asDate(ws).getMonth();
+    const nextM = asDate(P.addDays(ws, 14)).getMonth();
+    if (m !== lastMonth) { if (!(w === 0 && nextM !== m)) svg.append(svgEl('text', { x: L + w * (cell + gap), y: 12 }, asDate(ws).toLocaleDateString(undefined, { month: 'short' }))); lastMonth = m; }
+    for (let d = 0; d < 7; d++) {
+      const day = P.addDays(ws, d); if (day > today) continue;
+      const min = days[day] || 0; total += min; if (min) studied++;
+      const lvl = !min ? 0 : min < 60 ? 1 : min < 120 ? 2 : min < 180 ? 3 : 4;
+      const r = svgEl('rect', { x: L + w * (cell + gap), y: T + d * (cell + gap), width: cell, height: cell, rx: 3, class: 'h' + lvl + (day === today ? ' today' : '') });
+      svg.append(svgTip(r, `${dayMonth(day)}: ${min ? P.fmtLength(min) : 'nothing ticked off'}`));
+    }
+  }
+  c.append(svg, el('p', 'hint', `${studied} days studied, ${P.fmtLength(total)} in all. Shades: under 1 h, 1–2 h, 2–3 h, 3 h or more.`));
+  return c;
+}
+
 async function addSubject(e) {
   e.preventDefault();
   try { data.subjects.push(await api('POST', '/api/subjects', { name: $('new-subject').value })); $('new-subject').value = ''; render(); }
@@ -3773,7 +3949,7 @@ function setupTookLog(t) {
 function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
-  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderNotebooks(); renderSubjects(); renderSettings();
+  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderNotebooks(); renderSubjects(); renderSubjectCharts(); renderSettings();
   updateBadge();
 }
 

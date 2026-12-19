@@ -194,6 +194,54 @@
     return { all, bySubject };
   }
 
+  // Statistics on the Subjects page. A ticked-off task counts on its planned
+  // day (else the day it was completed) for the time it took (else its plan).
+  function studyLog(tasks) {
+    const out = [];
+    for (const t of tasks || []) {
+      if (!t.done) continue;
+      const date = validDate(t.date) ? t.date : String(t.completed || t.updatedAt || '').slice(0, 10);
+      const minutes = Number.isInteger(t.actual) ? t.actual : t.minutes;
+      if (!validDate(date) || !(minutes > 0)) continue;
+      out.push({ date, subject: t.subject || '', minutes });
+    }
+    return out;
+  }
+  // The last `weeks` weeks up to the one holding `today`, oldest first:
+  // [{ start, total, bySubject: { id: minutes } }].
+  function weeklyStudy(tasks, today, weeks, startsOn) {
+    const n = weeks || 10, first = addDays(weekStart(today, startsOn), -7 * (n - 1));
+    const out = Array.from({ length: n }, (_, i) => ({ start: addDays(first, 7 * i), total: 0, bySubject: {} }));
+    for (const e of studyLog(tasks)) {
+      const i = Math.floor(daysBetween(first, e.date) / 7);
+      if (i < 0 || i >= n) continue;
+      out[i].total += e.minutes;
+      out[i].bySubject[e.subject] = (out[i].bySubject[e.subject] || 0) + e.minutes;
+    }
+    return out;
+  }
+  // Minutes studied per day from `from` to `to`: { 'YYYY-MM-DD': minutes }.
+  function studyDays(tasks, from, to) {
+    const out = {};
+    for (const e of studyLog(tasks)) if (e.date >= from && e.date <= to) out[e.date] = (out[e.date] || 0) + e.minutes;
+    return out;
+  }
+  // Open work per subject next to its next exam, soonest exam first; subjects
+  // with open tasks and no exam come last. Archived subjects are left out.
+  function workLeft(tasks, subjects, exams, today) {
+    const rows = [];
+    const up = (exams || []).filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+    for (const s of (subjects || []).filter(x => !x.archived)) {
+      const open = (tasks || []).filter(t => !t.done && t.subject === s.id);
+      const exam = up.find(e => examSubject(e, [s])) || null;
+      if (!open.length && !exam) continue;
+      rows.push({ subject: s, exam, openCount: open.length, openMinutes: open.reduce((m, t) => m + (t.minutes || 0), 0),
+                  days: exam ? daysBetween(today, exam.date) : null });
+    }
+    return rows.sort((a, b) => (a.exam ? 0 : 1) - (b.exam ? 0 : 1) || (a.exam && a.exam.date.localeCompare(b.exam.date))
+      || a.subject.name.localeCompare(b.subject.name));
+  }
+
   // "Study Time" blocks for Google Calendar: every task with a day and a time,
   // from `from` to `to`. Merged: tasks on the same day that touch, overlap or
   // are at most `gap` minutes apart make one block. Each block lists its tasks.
@@ -461,7 +509,7 @@
     return res;
   }
 
-  return { autoPlan, studyBlocks, timeStats, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
+  return { autoPlan, studyBlocks, timeStats, studyLog, weeklyStudy, studyDays, workLeft, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,

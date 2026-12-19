@@ -692,6 +692,13 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.14.0 — 2026-12-19
+- **Subjects** has four statistics charts under the table, drawn from ticked-off tasks:
+  study hours per week (stacked by subject), estimate accuracy (quicker or longer than
+  planned, per subject), work left before each exam (open hours next to the exam date) and
+  a study-days heatmap. A task counts on its planned day for the time it took (or its
+  plan). The charts are drawn at the card's real width, two per row on a wide screen.
+
 ### v0.13.1 — 2026-12-19
 - **Subjects** uses the full page width: one aligned row per subject with columns for
   colour, name, code, open tasks, time taken vs planned, notebook entries and actions.
