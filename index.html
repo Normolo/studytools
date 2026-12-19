@@ -522,6 +522,10 @@
   .chart-card .track { fill: var(--ds-surface); }
   .chart-card .seg { fill: var(--c); }
   .chart-card .seg.plan, .chart-legend i.plan { opacity: .4; }
+  .zoom-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px; font-size: 13px; }
+  .zoom-grp { display: inline-flex; align-items: center; gap: 6px; }
+  .zoom-grp b { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+  .zoom-bar .hint { margin: 0; }
   .chart-card .now-line { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -2858,10 +2862,65 @@ let chartsResize = 0;
 addEventListener('resize', () => { clearTimeout(chartsResize); chartsResize = setTimeout(renderSubjectCharts, 150); });
 
 // A: study hours per week, stacked by subject
+// Zoom of the weekly hours chart: weeks shown up to this one (past) and after
+// it (ahead). null = fit the card. Kept in this browser.
+const WEEKS_PAST = [2, 104], WEEKS_AHEAD = [0, 26];
+let weeklyZoom = (() => { try { return JSON.parse(localStorage.getItem('studytools.weeklyZoom')) || null; } catch { return null; } })();
+function weeklyRange(W) {
+  const slots = Math.max(5, Math.min(14, Math.floor((W - 40) / 56)));
+  const fit = { ahead: Math.min(4, Math.floor(slots / 4)) }; fit.past = slots - fit.ahead;
+  return weeklyZoom ? { past: P.clamp(weeklyZoom.past, ...WEEKS_PAST), ahead: P.clamp(weeklyZoom.ahead, ...WEEKS_AHEAD) } : fit;
+}
+function setWeeklyZoom(z, card, today, W) {
+  weeklyZoom = z && { past: P.clamp(Math.round(z.past), ...WEEKS_PAST), ahead: P.clamp(Math.round(z.ahead), ...WEEKS_AHEAD) };
+  try { weeklyZoom ? localStorage.setItem('studytools.weeklyZoom', JSON.stringify(weeklyZoom)) : localStorage.removeItem('studytools.weeklyZoom'); } catch { /* private window */ }
+  card.replaceWith(chartWeekly(today, W));
+}
+function zoomControls(card, today, W, r) {
+  const bar = el('div', 'zoom-bar');
+  const step = (side, d) => {
+    const b = el('button', 'btn small', d > 0 ? '+' : '−'); b.type = 'button';
+    b.title = (d > 0 ? 'More' : 'Fewer') + (side === 'past' ? ' weeks back' : ' weeks ahead');
+    b.setAttribute('aria-label', b.title);
+    const lim = side === 'past' ? WEEKS_PAST : WEEKS_AHEAD;
+    b.disabled = d > 0 ? r[side] >= lim[1] : r[side] <= lim[0];
+    b.onclick = () => { const inc = Math.max(1, Math.round(r[side] * 0.25)) || 1; setWeeklyZoom({ ...r, [side]: r[side] + d * inc }, card, today, W); };
+    return b;
+  };
+  const grp = (label, side) => { const g = el('span', 'zoom-grp'); g.append(el('span', 'muted', label), step(side, -1), el('b', '', String(r[side])), step(side, 1)); return g; };
+  bar.append(grp('Weeks back', 'past'), grp('Weeks ahead', 'ahead'));
+  if (weeklyZoom) { const reset = el('button', 'btn small', 'Fit'); reset.type = 'button'; reset.title = 'Back to what fits the card'; reset.onclick = () => setWeeklyZoom(null, card, today, W); bar.append(reset); }
+  bar.append(el('span', 'hint', 'Scroll or pinch on the chart to zoom both sides.'));
+  return bar;
+}
+// Wheel (or a trackpad pinch) over the chart zooms both sides at once; so
+// does a two-finger pinch on a touch screen.
+let wheelAcc = 0, wheelAt = 0;
+function zoomGestures(svg, card, today, W, r) {
+  const zoomBy = f => setWeeklyZoom({ past: Math.max(r.past * f, r.past + Math.sign(f - 1)), ahead: Math.max(r.ahead * f, r.ahead + Math.sign(f - 1)) }, card, today, W);
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    wheelAcc += e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+    if (Date.now() - wheelAt < 140 || Math.abs(wheelAcc) < 25) return;
+    const out = wheelAcc > 0; wheelAcc = 0; wheelAt = Date.now();
+    zoomBy(out ? 1.25 : 0.8);
+  }, { passive: false });
+  const pts = new Map(); let d0 = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  svg.addEventListener('pointerdown', e => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) d0 = dist(); });
+  svg.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && d0) { const d = dist(); if (Math.abs(d - d0) > 40) { const f = d0 / d; d0 = 0; zoomBy(f > 1 ? 1.4 : 0.7); } }
+  });
+  const up = e => { pts.delete(e.pointerId); d0 = pts.size === 2 ? dist() : 0; };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+}
+
 function chartWeekly(today, W) {
   const c = chartCard('Study hours per week', 'Ticked-off tasks by subject, for the time they took (or the time planned). Right of the dashed line: what is planned and not done yet.');
-  const slots = Math.max(5, Math.min(14, Math.floor((W - 40) / 56)));
-  const ahead = Math.min(4, Math.floor(slots / 4)), n = slots - ahead;
+  const r = weeklyRange(W), n = r.past, ahead = r.ahead, slots = n + ahead;
+  c.append(zoomControls(c, today, W, r));
   const weeks = P.weeklyStudy(data.tasks, today, n, data.settings.weekStartsOn, ahead);
   if (!weeks.some(w => w.total || w.planned)) { c.append(el('div', 'empty', `Nothing ticked off or planned in these ${slots} weeks yet.`)); return c; }
   const H = 270, L = 40, T = 26, B = 24, ch = H - T - B;
@@ -2873,9 +2932,11 @@ function chartWeekly(today, W) {
     const y = T + ch - h / top * ch;
     svg.append(svgEl('line', { x1: L, x2: W, y1: y, y2: y, class: 'grid' }), svgEl('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, h + ' h'));
   }
-  const slot = (W - L) / weeks.length, bw = Math.min(40, slot * 0.66);
+  const slot = (W - L) / weeks.length, bw = Math.max(1, Math.min(40, slot * 0.66));
+  const every = Math.ceil(52 / slot);   // a date label every few weeks when zoomed out
   const order = [...data.subjects.map(s => s.id), ''];
   const used = new Set();
+  svg.append(svgEl('rect', { x: L, y: 0, width: W - L, height: H, fill: 'transparent' }));   // catches the wheel between bars
   weeks.forEach((w, i) => {
     const x = L + i * slot + (slot - bw) / 2;
     let y = T + ch;
@@ -2888,13 +2949,15 @@ function chartWeekly(today, W) {
         svg.append(svgTip(r, `${subjName(id)}: ${P.fmtLength(m)} ${plan ? 'planned' : 'studied'}, week of ${fmtDayMon(w.start)}`));
       }
     }
-    if (w.total || w.planned) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total + w.planned)));
-    svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmtDayMon(w.start)));
+    if ((w.total || w.planned) && slot >= 34) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total + w.planned)));
+    if ((i - (n - 1)) % every === 0) svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmtDayMon(w.start)));
   });
   // The dashed line: weeks gone by on its left; this week and the ones ahead on its right.
   const lx = L + (n - 1) * slot;
   svg.append(svgEl('line', { x1: lx, x2: lx, y1: 4, y2: T + ch, class: 'now-line' }),
-    svgEl('text', { x: lx - 6, y: 12, 'text-anchor': 'end' }, 'Done'), svgEl('text', { x: lx + 6, y: 12 }, 'This week and planned'));
+    svgEl('text', { x: lx - 6, y: 12, 'text-anchor': 'end' }, 'Done'), svgEl('text', { x: lx + 6, y: 12 }, ahead ? 'This week and planned' : 'This week'));
+  svg.style.touchAction = 'pan-y';
+  zoomGestures(svg, c, today, W, r);
   c.append(svg);
   const lg = el('div', 'chart-legend');
   for (const id of order.filter(x => used.has(x))) { const sp = el('span', subjCls(id)); sp.append(el('i'), document.createTextNode(subjName(id))); lg.append(sp); }

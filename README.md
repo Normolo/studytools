@@ -692,6 +692,11 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.14.2 — 2026-12-19
+- **Study hours per week** zooms: scroll (or pinch) on the chart to show more or fewer
+  weeks on both sides, or set "Weeks back" (2 to 104) and "Weeks ahead" (0 to 26) with
+  the − and + buttons. "Fit" goes back to what fits the card. The zoom is kept in the browser.
+
 ### v0.14.1 — 2026-12-19
 - Weeks start on **Sunday** everywhere (Week and Month pages, planning, the charts). The
   stored setting is moved to Sunday once on upgrade; Settings → "Week starts on" can still
