@@ -275,7 +275,7 @@
   .cal-head, .cal-body { display: grid; grid-template-columns: 48px repeat(var(--days), minmax(0, 1fr)); }
   .cal-head { border-bottom: 1px solid var(--border); flex: none; }
   .cal-scroll { overflow-y: auto; flex: 1; overscroll-behavior: contain; }
-  .dh { padding: 8px 8px 6px; border-left: 1px solid var(--border); min-width: 0; }
+  .dh { --side: 8px; padding: 8px 8px 6px; border-left: 1px solid var(--border); min-width: 0; }
   .dh.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   .dh .dn { font-size: 12px; color: var(--muted); }
   .dh .dd { font-size: 16px; font-weight: 600; margin-left: 4px; }
@@ -314,6 +314,18 @@
   .ev.free { background: transparent; border: 1px dashed var(--ds-border); border-left: 3px solid var(--ec, var(--ds-faint)); }
   .ad-chip { font-size: 11px; color: var(--text); background: color-mix(in srgb, var(--ec, var(--ds-faint)) 22%, var(--ds-offline-bg));
     border-left: 3px solid var(--ec, var(--ds-faint)); border-radius: var(--ds-radius-xs); padding: 1px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chips > * { height: 18px; line-height: 16px; flex: none; }
+  /* An all-day event over several days is one bar: it starts in its first day's cell and
+     runs over the next ones. --n: days; --side: a cell's side padding (its left border is 1px). */
+  .ad-chip.bar, .mi.bar { --before: 0px; --after: 0px; position: relative; z-index: 1; max-width: none; flex: none;
+    width: calc((100% + 2 * var(--side) + 1px) * var(--n) - 2 * var(--side) - 1px + var(--before) + var(--after)); }
+  /* Solid (the tint over the card colour), so the lines between the days don't cut it up. */
+  .ad-chip.bar { --tint: color-mix(in srgb, var(--ec, var(--ds-faint)) 22%, var(--ds-offline-bg)); }
+  .mi.bar { --tint: color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)); }
+  .ad-chip.bar, .mi.ev.bar { background: linear-gradient(var(--tint), var(--tint)) var(--card); }
+  .ad-chip.bar.before, .mi.ev.bar.before { --before: var(--side); margin-left: calc(-1 * var(--side)); border-left-width: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .ad-chip.bar.after, .mi.bar.after { --after: var(--side); border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  body.is-dragging .bar { pointer-events: none; }   /* so a drop lands on the day under the pointer */
   .task { background: color-mix(in srgb, var(--c) 24%, var(--card)); border-left: 3px solid var(--c); cursor: grab;
     touch-action: none; transition: box-shadow var(--ds-ease); display: flex; gap: 6px; align-items: flex-start; }
   .task .body { min-width: 0; flex: 1; }
@@ -341,7 +353,7 @@
   .sug.alt { z-index: 2; opacity: .7; border-width: 1px; }
   .sug.alt:hover { opacity: 1; z-index: 6; }
   .sug.late { --c: var(--ds-warn); opacity: .85; }
-  .mi.proposed { border: 1px dashed var(--c); background: transparent; color: var(--c); }
+  .mi.proposed { line-height: 13px; border: 1px dashed var(--c); background: transparent; color: var(--c); }
   .plan-bar { margin-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
   .plan-bar .grow { flex: 1; }
   .plan-bar .warn { flex-basis: 100%; color: var(--ds-warn); }
@@ -380,9 +392,9 @@
   .month { background: var(--card); border-radius: var(--radius); overflow: hidden; display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: auto; }
   .month .mh { font-size: 12px; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--border); }
-  .mc { min-height: 118px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); padding: 4px 4px 6px;
+  .mc { --side: 4px; min-height: 118px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); padding: 4px 4px 6px;
     display: flex; flex-direction: column; gap: 2px; min-width: 0; transition: background var(--ds-ease); }
-  .mc:nth-child(7n + 1) { border-left: none; }
+  .mc:nth-child(7n + 1) { border-left-color: transparent; }
   .mc.out { background: color-mix(in srgb, var(--ds-bg) 35%, transparent); }
   .mc.out .mn { color: var(--ds-faint); }
   .mc.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
@@ -393,7 +405,7 @@
   .mc .mn:hover { background: var(--ds-surface); }
   .mc.today .mn { background: var(--accent); color: var(--on-accent); }
   .mc .mfree { font-size: 11px; color: var(--ds-faint); margin-left: auto; font-variant-numeric: tabular-nums; }
-  .mi { font-size: 11px; line-height: 1.35; padding: 1px 5px; border-radius: var(--ds-radius-xs); white-space: nowrap; overflow: hidden;
+  .mi { font-size: 11px; height: 17px; line-height: 15px; flex: none; padding: 1px 5px; border-radius: var(--ds-radius-xs); white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; text-align: left; border: none; width: 100%; font-variant-numeric: tabular-nums; }
   .mi.ev { background: color-mix(in srgb, var(--ec, var(--ds-faint)) 16%, var(--ds-offline-bg)); color: var(--muted);
     border-left: 2px solid var(--ec, var(--ds-faint)); }
@@ -405,7 +417,7 @@
   .mi .tm { color: var(--muted); margin-right: 4px; }
   .mi.more { background: none; color: var(--accent); cursor: pointer; padding-left: 5px; }
   @media (max-width: 720px) {
-    .mc { min-height: 84px; padding: 2px; }
+    .mc { --side: 2px; min-height: 84px; padding: 2px; }
     .mi { font-size: 11px; padding: 0 3px; }
     .mi .tm, .mc .mfree { display: none; }
   }
@@ -1688,6 +1700,28 @@ function taskNode(t) {
   return n;
 }
 
+// One day's all-day area, top to bottom: { bar } where an all-day bar crosses it,
+// { mk } for the day's other entries, which also fill the gaps between bars, and {} for
+// a gap left empty so that the bars line up from day to day.
+function daySlots(bars, i, others) {
+  const here = bars.filter(b => b.from <= i && i <= b.to);
+  const rest = others.map(mk => ({ mk }));
+  const slots = [];
+  for (let lane = 0; lane <= Math.max(-1, ...here.map(b => b.lane)); lane++) {
+    const bar = here.find(b => b.lane === lane);
+    slots.push(bar ? { bar } : rest.shift() || {});
+  }
+  return slots.concat(rest);
+}
+// Bar `b` from day `from` to day `to` of `days` (less than all of it when the Month view hides some).
+function barNode(cls, b, from, to, days) {
+  const n = el('div', cls + ' bar' + (b.before && from === 0 ? ' before' : '') + (b.after && to === days.length - 1 ? ' after' : ''), b.e.title);
+  n.style.setProperty('--n', to - from + 1);
+  n.title = `${b.e.title} (${b.e.calendar}, all day${b.to > b.from ? `, ${dayMonth(days[b.from])} to ${dayMonth(days[b.to])}` : ''})`;
+  evColour(n, b.e);
+  return n;
+}
+
 function renderWeek() {
   if (!$('panel-week').classList.contains('active') || drag || mdrag) return;
   const days = visibleDays();
@@ -1724,7 +1758,8 @@ function renderWeek() {
   let busyTot = 0, studyTot = 0, freeTot = 0;
   const win = P.DAY_END - P.DAY_START;
   const inWin = (a, b) => Math.max(0, Math.min(b, P.DAY_END) - Math.max(a, P.DAY_START));
-  for (const d of days) {
+  const bars = P.allDayBars(events, days);
+  for (const [i, d] of days.entries()) {
     const dh = el('div', 'dh' + (d === today ? ' today' : ''));
     dh.dataset.date = d;
     const top = el('div'); top.append(el('span', 'dn', fmtDN.format(asDate(d))), el('span', 'dd', String(asDate(d).getDate())));
@@ -1738,16 +1773,18 @@ function renderWeek() {
     const ls = el('i', 's'); ls.style.width = study / win * 100 + '%';
     load.append(lb, ls);
     const chips = el('div', 'chips');
-    for (const e of dayEvents.filter(e => e.allDay)) {
-      const c = el('div', 'ad-chip', e.title); c.title = `${e.title} (${e.calendar}, all day)`; evColour(c, e); chips.append(c);
-    }
+    const others = [];
     for (const t of data.tasks.filter(t => t.due === d && !t.done)) {
       const c = el('button', 'due-chip', '⚑ ' + t.title); c.title = 'Due: ' + t.title;
-      c.onclick = () => select(t.id); chips.append(c);
+      c.onclick = () => select(t.id); others.push(c);
     }
     for (const t of data.tasks.filter(t => t.date === d && t.start === null && !t.done)) {
       const c = el('button', 'day-chip ' + colourClass(t), t.title); c.title = 'Planned for this day, no time yet: drag it to a time';
-      c.addEventListener('pointerdown', e => startDrag(e, t.id, 'new', c)); chips.append(c);
+      c.addEventListener('pointerdown', e => startDrag(e, t.id, 'new', c)); others.push(c);
+    }
+    for (const s of daySlots(bars, i, others)) {
+      if (s.bar && s.bar.from === i) chips.append(barNode('ad-chip', s.bar, i, s.bar.to, days));
+      else chips.append(s.mk || el('div'));
     }
     dh.append(top, load, el('div', 'free', hours(free) + ' free'), chips);
     head.append(dh);
@@ -1869,6 +1906,7 @@ function renderMonth(days, events, today) {
   let busyTot = 0, studyTot = 0, freeTot = 0;
   const win = P.DAY_END - P.DAY_START;
   const inWin = (a, b) => Math.max(0, Math.min(b, P.DAY_END) - Math.max(a, P.DAY_START));
+  let week = [];                        // the week's cells, each with its due dates, tasks and timed events
   for (const d of days) {
     const cell = el('div', 'mc' + (inMonth(d) ? '' : ' out') + (d === today ? ' today' : ''));
     cell.dataset.date = d;
@@ -1885,9 +1923,8 @@ function renderMonth(days, events, today) {
     const fr = el('span', 'mfree', hours(free) + ' free'); fr.title = 'Free time, 8:00 to 22:00';
     top.append(num, fr);
     cell.append(top);
-    // All day, due today, then tasks and events by time.
+    // Due today, then tasks and events by time; all-day bars are added a week at a time.
     const items = [];
-    for (const e of dayEvents.filter(e => e.allDay)) items.push(() => { const n = el('div', 'mi ev', e.title); n.title = `${e.title} (${e.calendar}, all day)`; evColour(n, e); return n; });
     for (const t of data.tasks.filter(t => t.due === d && !t.done)) items.push(() => {
       const n = el('button', 'mi due', '⚑ ' + t.title); n.title = 'Due: ' + t.title; n.onclick = () => openTask(t.id); return n; });
     const timed = [
@@ -1902,15 +1939,33 @@ function renderMonth(days, events, today) {
     }
     timed.sort((a, b) => a.at - b.at);
     for (const x of timed) items.push(() => x.g ? x.g() : x.t ? monthTask(x.t) : monthEvent(x.e));
-    const shown = items.length > max ? max - 1 : items.length;
-    for (const mk of items.slice(0, shown)) cell.append(mk());
-    if (items.length > shown) {
-      const more = el('button', 'mi more', `+${items.length - shown}${narrow.matches ? '' : ' more'}`);
-      more.onclick = () => setMode('week', d); cell.append(more);
-    }
     box.append(cell);
+    week.push({ d, cell, items });
+    if (week.length === 7) { fillMonthWeek(week, events, max); week = []; }
   }
   renderSide('This month', busyTot, studyTot, freeTot);
+}
+function fillMonthWeek(week, events, max) {
+  const days = week.map(w => w.d);
+  const bars = P.allDayBars(events, days);
+  const slots = week.map((w, i) => daySlots(bars, i, w.items));
+  // What fits in each day; a bar stops where a full day hides it under "+N more".
+  const shown = slots.map(s => s.length > max ? s.slice(0, max - 1) : s);
+  const has = (i, bar) => i >= 0 && i < 7 && shown[i].some(s => s.bar === bar);
+  week.forEach(({ d, cell }, i) => {
+    for (const s of shown[i]) {
+      if (s.bar && !has(i - 1, s.bar)) {
+        let to = i;
+        while (has(to + 1, s.bar)) to++;
+        cell.append(barNode('mi ev', s.bar, i, to, days));
+      } else cell.append(s.mk ? s.mk() : el('div', 'mi'));
+    }
+    const hidden = slots[i].slice(shown[i].length).filter(s => s.bar || s.mk).length;
+    if (hidden) {
+      const more = el('button', 'mi more', `+${hidden}${narrow.matches ? '' : ' more'}`);
+      more.onclick = () => setMode('week', d); cell.append(more);
+    }
+  });
 }
 function monthTask(t) {
   const n = el('button', `mi tk ${colourClass(t)}${t.done ? ' done' : ''}`);

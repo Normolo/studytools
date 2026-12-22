@@ -692,6 +692,12 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.15.0 — 2026-12-22
+- An all-day event over several days is **one continuous bar** on the Week and Month pages,
+  like in Google Calendar and Notion Calendar, instead of a copy on every day. Separate
+  all-day events with the same name in the same calendar on days in a row are joined too.
+  A bar that goes on before or after the days shown runs to the edge with a square end.
+
 ### v0.14.2 — 2026-12-19
 - **Study hours per week** zooms: scroll (or pinch) on the chart to show more or fewer
   weeks on both sides, or set "Weeks back" (2 to 104) and "Weeks ahead" (0 to 26) with

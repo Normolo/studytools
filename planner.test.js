@@ -253,3 +253,26 @@ test('subject statistics: weekly hours, study days and work left before exams', 
   const wl = P.workLeft(tasks, subjects, exams, '2026-12-18');
   assert.deepStrictEqual(wl.map(r => [r.subject.id, r.openMinutes, r.days]), [['a', 45, 33]]);
 });
+
+test('all-day events on consecutive days become one bar', () => {
+  const days = Array.from({ length: 7 }, (_, i) => P.addDays('2026-12-20', i));
+  const ev = (id, title, date, extra) => ({ id: `cal/${id}/${date}`, title, calendar: 'Uni', allDay: true, date, ...extra });
+  const short = bars => bars.map(b => [b.e.title, b.from, b.to, b.lane, b.before, b.after]);
+  const span = { firstDay: '2026-12-19', lastDay: '2026-12-28' };
+  const events = [
+    ev('eva', 'Eva over', '2026-12-20'),
+    ...days.map(d => ev('recess', 'Recess', d, span)),                       // one long event, going on both sides
+    ev('m1', 'Market', '2026-12-22'), ev('m2', 'Market', '2026-12-23'),      // separate events, same name
+    ev('m3', 'Market', '2026-12-25'),                                        // a day's gap: a bar of its own
+    { id: 'cal/x/2026-12-21', title: 'Lecture', calendar: 'Uni', date: '2026-12-21', start: 540, end: 600 },
+  ];
+  assert.deepStrictEqual(short(P.allDayBars(events, days)), [
+    ['Recess', 0, 6, 0, true, true], ['Eva over', 0, 0, 1, false, false],
+    ['Market', 2, 3, 1, false, false], ['Market', 5, 5, 1, false, false]]);
+  // Same name in another calendar, or two on one day, stay apart.
+  const two = [ev('a', 'Off', days[0]), ev('b', 'Off', days[1], { calendar: 'Home' }), ev('c', 'Off', days[1]), ev('d', 'Off', days[1])];
+  assert.deepStrictEqual(short(P.allDayBars(two, days)).map(b => b.slice(1, 4)), [[0, 1, 0], [1, 1, 1], [1, 1, 2]]);
+  // Separate events that go on past the days shown, when those days are known.
+  assert.deepStrictEqual(short(P.allDayBars([ev('a', 'Off', days[6]), ev('b', 'Off', '2026-12-27')], days)), [['Off', 6, 6, 0, false, true]]);
+  assert.deepStrictEqual(P.allDayBars([], days), []);
+});

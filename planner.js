@@ -338,6 +338,43 @@
     return out;
   }
 
+  // All-day events on `days` (consecutive dates) as bars, like Google Calendar:
+  // a run of days with the same event, or with separate events of the same name
+  // in the same calendar, is one bar. Gives [{ e, from, to, lane, before, after }]:
+  // `from`/`to` index `days`; bars sharing a `lane` never overlap; `before` and
+  // `after` say that it goes on outside `days`.
+  function allDayBars(events, days) {
+    const evId = e => String(e.id || '').replace(/\/[^/]*$/, '');
+    const key = e => JSON.stringify([e.title, e.calendar, !!e.free, e.colour || null]);
+    const all = events.filter(e => e.allDay);
+    const bars = [];
+    days.forEach((d, i) => {
+      const open = bars.filter(b => b.to === i - 1);
+      const rest = [];
+      const extend = (b, e) => { b.to = i; b.last = e; open.splice(open.indexOf(b), 1); };
+      for (const e of all.filter(e => e.date === d)) {
+        const b = open.find(b => evId(b.last) === evId(e) && key(b.e) === key(e));
+        if (b) extend(b, e); else rest.push(e);
+      }
+      for (const e of rest) {
+        const b = open.find(b => key(b.e) === key(e));
+        if (b) extend(b, e); else bars.push({ e, last: e, from: i, to: i });
+      }
+    });
+    const on = (d, e) => all.some(x => x.date === d && key(x) === key(e));
+    bars.sort((a, b) => a.from - b.from || b.to - a.to);
+    const ends = [];                                      // the last day taken in each lane
+    return bars.map(({ e, last, from, to }) => {
+      let lane = ends.findIndex(x => x < from);
+      if (lane < 0) lane = ends.length;
+      ends[lane] = to;
+      const d0 = days[0], d1 = days[days.length - 1];
+      return { e, from, to, lane,
+        before: from === 0 && (!!(e.firstDay && e.firstDay < d0) || on(addDays(d0, -1), e)),
+        after: to === days.length - 1 && (!!(last.lastDay && last.lastDay > d1) || on(addDays(d1, 1), e)) };
+    });
+  }
+
   // Sample calendar events for the week starting `ws`, shown until Google
   // Calendar is connected, so the Week page can be tried out.
   function sampleEvents(ws) {
@@ -519,5 +556,5 @@
            sampleExams,
            SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,
-           sanitizeTask, splitTask, cloneTask, busyOn, freeOn, suggestSlots, sampleEvents, sampleData };
+           sanitizeTask, splitTask, cloneTask, busyOn, freeOn, suggestSlots, allDayBars, sampleEvents, sampleData };
 });

@@ -205,6 +205,7 @@ test('calendar: real events as day pieces in your time zone', async () => {
   assert.deepStrictEqual(by('Lecture'), [['2026-12-01', 540, 660, false]]);
   assert.deepStrictEqual(by('Night shift'), [['2026-12-02', 1320, 1440, false], ['2026-12-03', 0, 120, false]]);
   assert.deepStrictEqual(by('Holiday'), [['2026-12-04', undefined, undefined, true], ['2026-12-05', undefined, undefined, true]]);
+  assert.deepStrictEqual(c.events.filter(e => e.title === 'Holiday').map(e => [e.firstDay, e.lastDay]), [['2026-12-04', '2026-12-05'], ['2026-12-04', '2026-12-05']]);
   assert.deepStrictEqual(by('Declined'), []);
   assert.deepStrictEqual(by('Focus (free)'), [['2026-12-01', 960, 1020, false]]);
   assert.strictEqual(c.events.find(e => e.title === 'Focus (free)').free, true);

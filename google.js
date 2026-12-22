@@ -322,8 +322,11 @@ function eventPieces(ev, tz, calendarName, calendarId, colour, palette) {
   const id = `${calendarId}/${ev.id}`;
   const out = [];
   if (ev.start.date) {                                  // all day; Google's end date is the day after
-    for (let d = ev.start.date, n = 0; d < (ev.end.date || addDays(ev.start.date, 1)) && n < 62; d = addDays(d, 1), n++) {
-      out.push({ id: `${id}/${d}`, date: d, allDay: true, ...base });
+    const until = ev.end.date || addDays(ev.start.date, 1);
+    // The event's own first and last day, so a bar can show that it goes on past the days shown.
+    const span = { firstDay: ev.start.date, lastDay: addDays(until, -1) };
+    for (let d = ev.start.date, n = 0; d < until && n < 62; d = addDays(d, 1), n++) {
+      out.push({ id: `${id}/${d}`, date: d, allDay: true, ...span, ...base });
     }
     return out;
   }
