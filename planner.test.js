@@ -276,3 +276,22 @@ test('all-day events on consecutive days become one bar', () => {
   assert.deepStrictEqual(short(P.allDayBars([ev('a', 'Off', days[6]), ev('b', 'Off', '2026-12-27')], days)), [['Off', 6, 6, 0, false, true]]);
   assert.deepStrictEqual(P.allDayBars([], days), []);
 });
+
+test('subject colours: from the name, never the same twice', () => {
+  assert.strictEqual(P.pickColour('Rings', []), P.pickColour(' rings ', []), 'steady');
+  const subs = [];
+  for (let i = 0; i < P.SUBJECT_COLOURS; i++) subs.push({ name: 'Unit ' + i, colour: P.pickColour('Unit ' + i, subs) });
+  assert.strictEqual(new Set(subs.map(s => s.colour)).size, P.SUBJECT_COLOURS);
+  assert.ok(subs.slice(0, 12).every(s => s.colour < 12), 'all 12 hues before a second tone');
+  subs[7].archived = true;
+  assert.strictEqual(P.pickColour('One more', subs), subs[7].colour, 'then an archived one');
+});
+
+test('recolouring older subjects keeps hand picks and ends the repeats', () => {
+  const old = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map((name, i) => ({ id: name, name, colour: i % 6 }));
+  old[1].colour = 4; old[8].colour = 4;   // both picked by hand
+  const r = P.recolourSubjects(old);
+  assert.deepStrictEqual(r.map(s => s.id), old.map(s => s.id), 'same order');
+  assert.strictEqual(r[1].colour, 4);
+  assert.strictEqual(new Set(r.map(s => s.colour)).size, 9);
+});

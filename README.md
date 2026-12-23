@@ -49,7 +49,10 @@ the sync is in, the Google Task's date is the day you plan to do it.
 - Click an empty time to add a task there; double-click a task to edit it. Esc closes the
   selection, Delete deletes the selected task, ← and → change week.
 - **Today** lists today's and tomorrow's plan and what is coming due. **Tasks** lists
-  everything; **Subjects** sets each subject's colour.
+  everything; **Subjects** lists your subjects. Each gets its own
+  colour from a hash of its name, skipping colours already taken, and keeps it when renamed.
+  Click the colour to pick another; one that another subject has can't be picked. There are
+  24; after that, archived subjects' colours are used again.
 - **Settings → Trying it out** adds or removes sample tasks (marked as samples, so removing
   them never touches your own) and shows or hides the sample calendar events.
 
@@ -661,7 +664,7 @@ Undo puts the reminder back and removes the task.
 | DELETE | `/api/tasks/:id` | Delete a task |
 | POST | `/api/tasks/merge` | Merge `{ids}` (two or more, the first one kept) into one task; returns `{task, deleted}` |
 | POST | `/api/tasks/:id/split` | Split into part 1 (keeps its slot) and part 2 (unplanned); `firstMinutes` optional |
-| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 5), `code` (module code like MAT2113, or null), `archived`. Deleting one keeps its tasks |
+| POST, PUT, DELETE | `/api/subjects`, `/api/subjects/:id` | Subjects: `name`, `colour` (0 to 23, not one another active subject has; left out = from the name), `code` (module code like MAT2113, or null), `archived`. Deleting one keeps its tasks |
 | POST, PUT, DELETE | `/api/volumes`, `/api/volumes/:id` | Notebook volumes: `name`, `desc`, `startPage`, `colour` (0 to 5), `group`, `archived`. Deleting one deletes its entries |
 | POST, PUT, DELETE | `/api/entries`, `/api/entries/:id` | Page entries: `volume`, `pages` (`126 - 129`), `unit`, `title`, `body`, `tags` (list or comma text), `task` (a task id or null) |
 | POST | `/api/notebooks/import` | Import a Foolscap Volumes file: `{file, group, archived}` → `{newVolumes, added, skipped}` |
@@ -698,6 +701,13 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.17.0 — 2026-12-23
+- **No two subjects share a colour.** A subject's colour comes from a hash of its name, and
+  a colour already taken is skipped. There are 24 colours instead of 6 (12 hues, then a
+  second tone of each). Existing subjects are recoloured once; a colour that looks picked by
+  hand stays, unless an earlier subject has it too.
+- **Subjects**: one colour dot per row, click it to pick another. Taken ones are greyed out.
 
 ### v0.16.0 — 2026-12-23
 - **Notebooks → Statistics**: the statistics of the old Foolscap Volumes page. Totals, a

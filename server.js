@@ -63,6 +63,7 @@ function appVersion() {
 const THEMES = ['auto', 'light', 'dark'];
 const DEFAULT_SETTINGS = {
   weekStartsOn: 0,          // 0 = Sunday, 1 = Monday
+  subjectColourV: 1,        // v0.17.0 gave every subject its own colour, once
   weekStartV: 2,            // v0.14.1 moved every week to start on Sunday, once (Beva asked)
   sampleCalendar: true,     // show sample calendar events until Google Calendar is connected
   calendarChoice: {},       // Google calendar id -> shown or not; a calendar not in here follows Google's own tick
@@ -123,10 +124,12 @@ function loadData() {
   dataFault = null;
   const settings = { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) };
   if (parsed.settings && parsed.settings.weekStartV !== 2) { settings.weekStartsOn = 0; settings.weekStartV = 2; }
+  let subjects = Array.isArray(parsed.subjects) ? parsed.subjects : [];
+  if (!parsed.settings || parsed.settings.subjectColourV !== 1) subjects = Planner.recolourSubjects(subjects);
   return {
     settings,
     tasks:    Array.isArray(parsed.tasks) ? parsed.tasks : [],
-    subjects: Array.isArray(parsed.subjects) ? parsed.subjects : [],
+    subjects,
     gDeleted: Array.isArray(parsed.gDeleted) ? parsed.gDeleted : [],   // Google tasks deleted here, still to delete there
     volumes:  Array.isArray(parsed.volumes) ? parsed.volumes : [],     // Notebooks: foolscap volumes ...
     entries:  Array.isArray(parsed.entries) ? parsed.entries : [],     // ... and their page entries
@@ -267,7 +270,9 @@ function checkSubject(d, t) {
 
 function sanitizeSubject(input, prev, d) {
   if (!input || typeof input !== 'object') throw new Error('A subject must be an object');
-  const s = prev ? { ...prev } : { name: '', colour: d.subjects.length % Planner.SUBJECT_COLOURS };
+  const s = prev ? { ...prev } : { name: '' };
+  const others = d.subjects.filter(x => x.id !== (prev && prev.id));
+  const holder = c => others.find(x => !x.archived && x.colour === c);
   if (input.name !== undefined) {
     if (typeof input.name !== 'string') throw new Error('The name must be text');
     s.name = input.name.trim().slice(0, 80);
@@ -275,15 +280,18 @@ function sanitizeSubject(input, prev, d) {
   if (!s.name) throw new Error('A subject needs a name');
   if (input.colour !== undefined) {
     if (!Number.isInteger(input.colour) || input.colour < 0 || input.colour >= Planner.SUBJECT_COLOURS) throw new Error('No such colour');
+    if (input.colour !== s.colour && holder(input.colour)) throw new Error(`${holder(input.colour).name} already has that colour`);
     s.colour = input.colour;
   }
-  if (d.subjects.some(x => x.id !== (prev && prev.id) && x.name.toLowerCase() === s.name.toLowerCase())) {
+  if (others.some(x => x.name.toLowerCase() === s.name.toLowerCase())) {
     throw new Error('There is already a subject with that name');
   }
   if (input.archived !== undefined) {
     // Archived: out of the subject pickers (after its semester), tasks and pages kept.
     if (input.archived === true) s.archived = true; else delete s.archived;
   }
+  // A new subject, or one back from the archive whose colour was given away meanwhile.
+  if (s.colour === undefined || (prev && prev.archived && !s.archived && holder(s.colour))) s.colour = Planner.pickColour(s.name, others);
   if (input.code !== undefined) {
     // The module code (MAT2113): it links the subject to its exam.
     if (input.code === null || input.code === '') delete s.code;
@@ -1062,7 +1070,7 @@ async function handle(req, res) {
     if (d.tasks.some(t => t.sample)) return send(res, 409, { error: 'The sample tasks are already there' });
     const s = Planner.sampleData(body.today);
     const now = new Date().toISOString();
-    for (const sub of s.subjects) if (!d.subjects.some(x => x.id === sub.id)) d.subjects.push(sub);
+    for (const sub of s.subjects) if (!d.subjects.some(x => x.id === sub.id)) d.subjects.push({ ...sub, colour: Planner.pickColour(sub.name, d.subjects) });
     for (const t of s.tasks) d.tasks.push({ id: newId(), ...t, createdAt: now, updatedAt: now });
     saveData(d);
     return send(res, 200, { tasks: s.tasks.length });

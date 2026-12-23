@@ -16,7 +16,10 @@
   const DAY_END = 22 * 60;                 // ... to 22:00
   const MIN_LEN = 15;
   const MAX_LEN = 12 * 60;
-  const SUBJECT_COLOURS = 6;               // accent, accent-2, good, yellow, cyan, warn
+  // Subject colours (.s0 to .s23 in index.html): 12 hues, the design system's six
+  // first, then the same 12 in a second tone for when the hues run out.
+  const SUBJECT_HUES = 12;
+  const SUBJECT_COLOURS = 24;
 
   const ISO = /^\d{4}-\d{2}-\d{2}$/;
   function validDate(s) {
@@ -35,6 +38,43 @@
   function dayOfWeek(s) { return new Date(s + 'T00:00:00Z').getUTCDay(); }
   function weekStart(s, startsOn) { return addDays(s, -((dayOfWeek(s) - (startsOn || 0) + 7) % 7)); }
   function daysBetween(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+
+  // A steady number from a text (FNV-1a, 32 bits).
+  function hashText(s) {
+    let h = 0x811c9dc5;
+    for (const c of String(s)) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
+    return h;
+  }
+  // The colour for a subject called `name`: its hash says where to start, and a
+  // colour another subject has is skipped, so no two are the same. When all are
+  // taken, an archived subject's colour is used again before an active one's.
+  function pickColour(name, others) {
+    const h = hashText(String(name).trim().toLowerCase());
+    const free = list => {
+      const used = new Set(list.map(s => s.colour));
+      for (let base = 0; base < SUBJECT_COLOURS; base += SUBJECT_HUES) {
+        for (let i = 0; i < SUBJECT_HUES; i++) {
+          const c = base + (h + i * 5) % SUBJECT_HUES;   // 5 shares no factor with 12: every hue is tried
+          if (!used.has(c)) return c;
+        }
+      }
+      return null;
+    };
+    return free(others) ?? free(others.filter(s => !s.archived)) ?? h % SUBJECT_COLOURS;
+  }
+  // Once, for subjects from before v0.17.0, when the colours went round in sixes.
+  // A colour that isn't the one its place in the list gave was picked by hand: it
+  // stays (the first one to have it, if two do). The rest get theirs from the hash.
+  function recolourSubjects(subjects) {
+    const kept = [];
+    subjects.forEach((s, i) => {
+      if (Number.isInteger(s.colour) && s.colour !== i % 6 && !kept.some(k => k.colour === s.colour)) kept.push(s);
+    });
+    const done = new Map(kept.map(s => [s, s]));
+    const order = [...subjects].sort((a, b) => !!a.archived - !!b.archived);   // active ones choose first
+    for (const s of order) if (!done.has(s)) done.set(s, { ...s, colour: pickColour(s.name, [...done.values()]) });
+    return subjects.map(s => done.get(s));
+  }
 
   function snap(min) { return Math.round(min / SNAP) * SNAP; }
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
@@ -554,7 +594,7 @@
 
   return { autoPlan, studyBlocks, timeStats, studyLog, weeklyStudy, studyDays, workLeft, baseTitle, partsOf, mergeTasks, isExamTitle, examName, moduleCode, looksLikePaper, yearIn, isPaper, paperYear, examSubject, examFor,
            sampleExams,
-           SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS,
+           SNAP, DAY_START, DAY_END, MIN_LEN, MAX_LEN, SUBJECT_COLOURS, pickColour, recolourSubjects,
            validDate, addDays, dayOfWeek, weekStart, daysBetween, snap, clamp, fmtTime, fmtLength,
            sanitizeTask, splitTask, cloneTask, busyOn, freeOn, suggestSlots, allDayBars, sampleEvents, sampleData };
 });

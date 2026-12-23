@@ -52,7 +52,7 @@ test('healthz is ok on a fresh install', async () => {
 test('settings are saved atomically and sanitised', async () => {
   let r = await fetch(base + '/api/settings', { method: 'PUT', body: JSON.stringify({ weekStartsOn: 0, junk: 1 }) });
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, weekStartV: 2, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
+  assert.deepStrictEqual(await r.json(), { weekStartsOn: 0, subjectColourV: 1, weekStartV: 2, sampleCalendar: true, calendarChoice: {}, tasksList: null, remindersList: null, tasksDatesAs: 'planned', eventBuffer: 30,
     planCap: 180, planPapers: 1, planFrom: 540, planTo: 1200, planBreak: 15,
     notifyMorning: 420, notifyBefore: 10, notifyEvening: 1260, notifyDeadlines: true, notifyExams: true, quietFrom: 1380, quietTo: 420,
     studyCalendar: null, studyEvents: 'merged', examNotes: false });
@@ -101,6 +101,36 @@ test('tasks: create, move, split, delete', async () => {
   r = await j('DELETE', '/api/tasks/' + id);
   assert.strictEqual(r.status, 200);
   assert.strictEqual((await j('DELETE', '/api/tasks/' + id)).status, 404);
+});
+
+test('subjects: every one has its own colour', async () => {
+  const j = (m, path, body) => fetch(base + path, { method: m, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  const made = [];
+  for (let i = 0; i < 9; i++) made.push((await j('POST', '/api/subjects', { name: 'Unit ' + i })).body);
+  assert.strictEqual(new Set(made.map(s => s.colour)).size, 9);
+  const [a, b] = made;
+  assert.strictEqual((await j('PUT', '/api/subjects/' + a.id, { colour: b.colour })).status, 400, 'taken');
+  assert.strictEqual((await j('PUT', '/api/subjects/' + a.id, { name: 'Renamed' })).body.colour, a.colour, 'a rename keeps it');
+  // An archived subject's colour can be picked; back from the archive it gets another.
+  await j('PUT', '/api/subjects/' + b.id, { archived: true });
+  assert.strictEqual((await j('PUT', '/api/subjects/' + a.id, { colour: b.colour })).status, 200);
+  assert.notStrictEqual((await j('PUT', '/api/subjects/' + b.id, { archived: false })).body.colour, b.colour);
+  for (const s of made) await j('DELETE', '/api/subjects/' + s.id);
+});
+
+test('subjects: data from before v0.17.0 is recoloured once', () => {
+  const { spawnSync } = require('child_process');
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'studytools-old-'));
+  const subjects = Array.from({ length: 9 }, (_, i) => ({ id: 'u' + i, name: 'Unit ' + i, colour: i % 6 }));
+  const load = settings => {
+    fs.writeFileSync(path.join(old, 'data.json'), JSON.stringify({ settings, subjects }));
+    const r = spawnSync(process.execPath, ['-e', "const s=require('./server.js');console.log('@'+JSON.stringify(s.loadData().subjects.map(x=>x.colour)));process.exit()"],
+      { cwd: __dirname, env: { ...process.env, STUDYTOOLS_DATA_DIR: old }, encoding: 'utf8' });
+    return JSON.parse(/@(.*)/.exec(r.stdout)[1]);
+  };
+  assert.strictEqual(new Set(load({ weekStartV: 2 })).size, 9);
+  assert.deepStrictEqual(load({ subjectColourV: 1 }), subjects.map(s => s.colour), 'only once');
+  fs.rmSync(old, { recursive: true, force: true });
 });
 
 test('subjects: deleting one keeps its tasks', async () => {

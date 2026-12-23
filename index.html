@@ -190,9 +190,26 @@
     --on-accent: #fff;            /* text on an accent fill (DESIGN.md: white) */
     --hour: 48px;                 /* height of one hour on the Week page */
   }
-  /* Subject colours, in the categorical order DESIGN.md gives. */
+  /* Subject colours: the six categorical ones in the order DESIGN.md gives, then six hues in
+     between, at the accent's own lightness and strength so they follow the theme (the greener ones a little closer to the text, to stay readable). */
   .s0 { --c: var(--ds-accent); }  .s1 { --c: var(--ds-accent-2); } .s2 { --c: var(--ds-good); }
   .s3 { --c: var(--ds-yellow); }  .s4 { --c: var(--ds-cyan); }     .s5 { --c: var(--ds-warn); }
+  .s6 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 118) 88%, var(--ds-text)); } .s7 { --c: oklch(from var(--ds-accent) l c 183); }
+  .s8 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 235) 88%, var(--ds-text)); } .s9 { --c: oklch(from var(--ds-accent) l c 312); }
+  .s10 { --c: oklch(from var(--ds-accent) l c 338); } .s11 { --c: oklch(from var(--ds-accent) l c 5); }
+  /* The same 12 again, closer to the text colour: used once every hue is taken. */
+  .s12 { --c: color-mix(in oklab, var(--ds-accent) 50%, var(--ds-text)); }
+  .s13 { --c: color-mix(in oklab, var(--ds-accent-2) 50%, var(--ds-text)); }
+  .s14 { --c: color-mix(in oklab, var(--ds-good) 50%, var(--ds-text)); }
+  .s15 { --c: color-mix(in oklab, var(--ds-yellow) 50%, var(--ds-text)); }
+  .s16 { --c: color-mix(in oklab, var(--ds-cyan) 50%, var(--ds-text)); }
+  .s17 { --c: color-mix(in oklab, var(--ds-warn) 50%, var(--ds-text)); }
+  .s18 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 118) 50%, var(--ds-text)); }
+  .s19 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 183) 50%, var(--ds-text)); }
+  .s20 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 235) 50%, var(--ds-text)); }
+  .s21 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 312) 50%, var(--ds-text)); }
+  .s22 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 338) 50%, var(--ds-text)); }
+  .s23 { --c: color-mix(in oklab, oklch(from var(--ds-accent) l c 5) 50%, var(--ds-text)); }
   .sx { --c: var(--ds-muted); }
 
   html, body { height: 100%; }
@@ -492,6 +509,13 @@
   .swatches { display: flex; gap: 6px; }
   .swatch { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 2px solid transparent; cursor: pointer; padding: 0; }
   .swatch.on { border-color: var(--text); }
+  .swatch:disabled { opacity: .25; cursor: not-allowed; }
+  .colour-pick { position: relative; width: 24px; }
+  .colour-pick summary { list-style: none; width: 24px; height: 24px; }
+  .colour-pick summary::-webkit-details-marker { display: none; }
+  .colour-pick .swatches { position: absolute; z-index: 5; top: 32px; left: 0; display: grid; grid-template-columns: repeat(6, 24px); gap: 8px;
+    padding: 12px; background: var(--ds-surface); border: 1px solid var(--border); border-radius: var(--radius); }
+  .colour-pick .swatches .swatch { width: 24px; height: 24px; }
 
   /* ── Settings ── */
   .settings { display: grid; gap: 16px; max-width: 720px; }
@@ -513,7 +537,7 @@
   .rem-row { flex-wrap: nowrap; }
   .took-line { flex-basis: 100%; margin: -2px 0 4px 2px; }
   /* Subjects: one aligned row per subject, across the page */
-  .subj-head, .subj-row { display: grid; grid-template-columns: 150px minmax(180px, 1.3fr) 96px 64px minmax(240px, 2fr) 170px 160px;
+  .subj-head, .subj-row { display: grid; grid-template-columns: 48px minmax(180px, 1.3fr) 96px 64px minmax(240px, 2fr) 170px 160px;
     gap: 8px 16px; align-items: center; }
   .subj-head { color: var(--muted); font-size: 12px; padding: 0 0 6px; }
   .subj-row { padding: 8px 0; border-top: 1px solid var(--border); }
@@ -966,7 +990,7 @@
 
 <!-- ═══════════════ SUBJECTS ═══════════════ -->
 <div id="panel-subjects" class="panel">
-  <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has a colour on the Week page. Archive a subject after its semester: it leaves the subject pickers and keeps its tasks and pages.</span></div>
+  <div class="toolbar"><h2>Subjects</h2><span class="sub">Each subject has its own colour; click it to pick another. Archive a subject after its semester: it leaves the subject pickers and keeps its tasks and pages.</span></div>
   <div class="card subj-card">
     <p class="hint" id="took-summary" style="margin-bottom:8px"></p>
     <div class="subj-head" aria-hidden="true"><span>Colour</span><span>Name</span><span>Code</span><span>Open</span><span>Time taken vs planned</span><span>Notebook</span><span></span></div>
@@ -2887,6 +2911,9 @@ function tookLine(st) {
   return `Took ${P.fmtLength(st.actual)} for ${P.fmtLength(st.planned)} planned` +
     (pct ? ` (${Math.abs(pct)}% ${pct > 0 ? 'longer' : 'quicker'})` : ' (spot on)') + `, ${st.count} task${st.count === 1 ? '' : 's'} timed`;
 }
+document.addEventListener('click', e => {
+  for (const d of document.querySelectorAll('.colour-pick[open]')) if (!d.contains(e.target)) d.open = false;
+});
 function renderSubjects() {
   const box = $('subjects-list'); box.innerHTML = '';
   const stats = P.timeStats(data.tasks);
@@ -2899,11 +2926,16 @@ function renderSubjects() {
     const name = el('input'); name.type = 'text'; name.value = s.name; name.maxLength = 80; name.className = 'subj-name';
     name.setAttribute('aria-label', 'Subject name');
     name.onchange = () => putSubject(s.id, { name: name.value });
-    const sw = el('div', 'swatches');
+    // Its colour; click it to pick another. One that another subject has can't be picked.
+    const pick = el('details', 'colour-pick'), cur = el('summary', 'swatch s' + s.colour), sw = el('div', 'swatches');
+    cur.title = 'Change the colour'; cur.setAttribute('aria-label', 'Colour of ' + s.name);
     for (let c = 0; c < P.SUBJECT_COLOURS; c++) {
-      const b = el('button', `swatch s${c}${c === s.colour ? ' on' : ''}`); b.setAttribute('aria-label', 'Colour ' + (c + 1));
+      const b = el('button', `swatch s${c}${c === s.colour ? ' on' : ''}`); b.type = 'button'; b.setAttribute('aria-label', 'Colour ' + (c + 1));
+      const by = data.subjects.find(x => x.id !== s.id && !x.archived && x.colour === c);
+      if (by) { b.disabled = true; b.title = by.name + ' has this colour'; }
       b.onclick = () => putSubject(s.id, { colour: c }); sw.append(b);
     }
+    pick.append(cur, sw);
     const code = el('input'); code.type = 'text'; code.value = s.code || ''; code.maxLength = 12; code.placeholder = 'Code';
     code.className = 'code-in'; code.title = 'Module code, e.g. MAT2113: links the subject to its exam';
     code.setAttribute('aria-label', 'Module code');
@@ -2918,7 +2950,7 @@ function renderSubjects() {
     const pages = NB.entriesForSubject(s, data.entries || []);
     if (pages.length) { const pb = el('button', 'nchip', `✎ ${pages.length} notebook entr${pages.length === 1 ? 'y' : 'ies'}`); pb.type = 'button'; pb.onclick = () => goNotebooksUnit(s.code); nb.append(pb); }
     const acts = el('div', 'acts'); acts.append(arc, del);
-    r.append(sw, name, code, el('span', 'muted open-n', `${n} open`), el('div', 'hint took-line', st ? tookLine(st) : ''), nb, acts);
+    r.append(pick, name, code, el('span', 'muted open-n', `${n} open`), el('div', 'hint took-line', st ? tookLine(st) : ''), nb, acts);
     box.append(r);
   }
   if (archived.length) {
