@@ -167,6 +167,74 @@
       .sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
   }
 
+  // How many different pages the entries cover: a page logged twice counts once.
+  function pagesCovered(entries) {
+    const by = new Map();
+    for (const e of entries) {
+      const r = pageRange(e.pages); if (!r) continue;
+      if (!by.has(e.volume)) by.set(e.volume, []);
+      by.get(e.volume).push(r);
+    }
+    let n = 0;
+    for (const rs of by.values()) {
+      let end = -1;
+      for (const [a, b] of rs.sort((x, y) => x[0] - y[0])) {
+        if (b > end) { n += b - Math.max(a, end + 1) + 1; end = b; }
+      }
+    }
+    return n;
+  }
+
+  // The tags that say what kind of work an entry is: "excercises (ai)" counts
+  // as "excercises", and a tag that only repeats the unit (maths on MATHS) is left out.
+  function kindTags(e) {
+    const unit = String(e.unit || '').toLowerCase(), out = [];
+    for (const t of e.tags || []) {
+      const s = t.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || t, k = s.toLowerCase();
+      if (k !== unit && !out.some(x => x.toLowerCase() === k)) out.push(s);
+    }
+    return out;
+  }
+
+  // Everything the Statistics view shows. The pages of a unit are split into
+  // `parts`: one number for each of the `tags` (the most used ones), then the
+  // rest. A page counts once, under the most used of its tags, so the parts add
+  // up to the unit's pages. Entries without a unit code are the row with unit ''.
+  function stats(volumes, entries, opts) {
+    const o = opts || {}, maxTags = o.tags || 3, maxRecent = o.recent || 10;
+    const tags = tagCounts(entries.map(e => ({ tags: kindTags(e) }))).slice(0, maxTags);
+    const rank = e => {
+      const has = kindTags(e).map(t => t.toLowerCase());
+      const i = tags.findIndex(t => has.includes(t.tag.toLowerCase()));
+      return i < 0 ? tags.length : i;
+    };
+    const vols = volumes.map(v => {
+      const es = entriesIn(v, entries), s = span(es), pages = pagesCovered(es);
+      return { id: v.id, entries: es.length, pages, span: s, skipped: s ? s.pages - pages : 0,
+               units: [...new Set(es.map(e => e.unit).filter(Boolean))] };
+    });
+    const units = [...new Set(entries.map(e => e.unit || ''))].map(unit => {
+      const es = entries.filter(e => (e.unit || '') === unit), parts = [];
+      let before = 0;
+      for (let k = 0; k <= tags.length; k++) {
+        const upTo = pagesCovered(es.filter(e => rank(e) <= k));
+        parts.push(upTo - before); before = upTo;
+      }
+      return { unit, entries: es.length, pages: before, parts, span: span(es),
+               volumes: volumes.filter(v => es.some(e => e.volume === v.id)).map(v => v.id) };
+    }).sort((a, b) => !a.unit - !b.unit || b.entries - a.entries || b.pages - a.pages || a.unit.localeCompare(b.unit));
+    const pages = pagesCovered(entries);
+    const when = e => Date.parse(e.createdAt) || 0;
+    return {
+      tags, volumes: vols, units, entries: entries.length, pages, span: span(entries),
+      noUnit: entries.filter(e => !e.unit).length,
+      // Pages with entries of two units: counted under both units, once in `pages`.
+      shared: units.reduce((n, u) => n + u.pages, 0) - pages,
+      largest: vols.filter(v => v.entries).sort((a, b) => b.entries - a.entries || b.pages - a.pages)[0] || null,
+      recent: entries.slice().sort((a, b) => when(b) - when(a)).slice(0, maxRecent),
+    };
+  }
+
   // The subject an entry belongs to: the one whose module code is its unit.
   function subjectFor(e, subjects) { return e.unit ? subjects.find(s => s.code && s.code === e.unit) || null : null; }
   function entriesForSubject(s, entries) { return s && s.code ? entries.filter(e => e.unit === s.code).sort(byPage) : []; }
@@ -233,5 +301,5 @@
   }
 
   return { COLOURS, pageRange, fmtPages, pageCount, byPage, sanitizeVolume, sanitizeEntry, cleanTags, span, entriesIn,
-           nextFreePage, gaps, overlaps, matches, search, tagCounts, subjectFor, entriesForSubject, colourOf, importFoolscap };
+           nextFreePage, gaps, overlaps, matches, search, tagCounts, pagesCovered, stats, subjectFor, entriesForSubject, colourOf, importFoolscap };
 });

@@ -512,6 +512,13 @@ Studytools, so it works on the phone too.
 - **Search** finds entries in every volume, archived ones too, by words in the title,
   notes, unit or tags, or by a page number inside a range. It also lists the tasks that
   match. The subject filter and the tag chips narrow it down.
+- **Statistics** (the switch next to the title) counts everything logged, archived volumes
+  too: volumes, entries, unit codes, pages, and the largest volume; a table by volume with
+  the pages skipped between its first and last entry; a table by unit; and the last ten
+  entries added. Press a row to open the volume, the unit's pages or the entry. A page
+  logged twice counts once. The bars by unit are split by your three most used tags:
+  "proofs (ai)" counts as "proofs", a tag that only repeats the unit code is left out, and
+  a page with several tags counts under the most used one.
 - **Your notes on exam cards** (off by default; Settings → Notebooks): each exam card lists
   the entries for its subject's code, with tag filters and their volumes.
 - **Import** (Notebooks, or Settings → Notebooks) reads a Foolscap Volumes data file. A
@@ -614,7 +621,7 @@ Undo puts the reminder back and removes the task.
 | `server.js` | HTTP server (built-in modules only): page, docs, `/healthz`, `/api/*`, data store |
 | `google.js` | Google sign-in (OAuth with PKCE, token in `google.json`, 0600), reading Google Calendar, the Google Tasks calls |
 | `sync.js` | Two-way sync of study tasks with a Google Tasks list (merge and runner) |
-| `notebooks.js` | Notebooks logic shared by the page and the server: page ranges, volume and entry checks, next free page, skipped pages, search, the Foolscap Volumes import |
+| `notebooks.js` | Notebooks logic shared by the page and the server: page ranges, volume and entry checks, next free page, skipped pages, search, statistics, the Foolscap Volumes import |
 | `planner.js` | Pure planning logic shared by the page and the server: dates, task checks, split, free time, suggested slots, sample data |
 | `studycal.js` | Study Time events: blocks from planned tasks, matched to Studytools' own events and created, moved or deleted |
 | `notify.js` | Which notifications are due now (morning plan, before a session, evening check, quiet hours) |
@@ -691,6 +698,13 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.16.0 — 2026-12-23
+- **Notebooks → Statistics**: the statistics of the old Foolscap Volumes page. Totals, a
+  table by volume with a strip of the pages logged and skipped, a table by unit with its
+  pages split by your most used tags, and the last ten entries added. Rows open what they
+  count.
+- On a phone, the last lines of a long page are no longer hidden behind the tab bar.
 
 ### v0.15.0 — 2026-12-22
 - An all-day event over several days is **one continuous bar** on the Week and Month pages,

@@ -51,6 +51,34 @@ test('search: words, page numbers, unit and tag', () => {
   assert.deepStrictEqual(N.tagCounts(es).map(t => [t.tag, t.n]), [['PP', 4], ['definitions', 1]], 'the most used spelling');
 });
 
+test('statistics: pages count once, and the parts add up', () => {
+  assert.strictEqual(N.pagesCovered(es), 7 + 3 + 10, 'p.129 is in two entries, and counts once');
+  assert.strictEqual(N.pagesCovered([...es, { volume: 'v1', pages: '126' }, { volume: 'v1', pages: 'Appendix A' }]), 21, 'the same number in another volume is another page');
+  assert.strictEqual(N.pagesCovered([{ volume: 'v', pages: '1 - 10' }, { volume: 'v', pages: '3' }, { volume: 'v', pages: '9 - 12' }]), 12);
+  const vols = [{ id: 'v1', startPage: 1 }, vol, { id: 'empty', startPage: 400 }];
+  const all = [...es,
+    { id: 'e', volume: 'v1', pages: '4 - 9', unit: 'MATHS', title: 'Limits', tags: ['maths', 'proofs (ai)'], createdAt: '2026-12-02T10:00:00Z' },
+    { id: 'f', volume: 'v1', pages: '9 - 10', unit: 'MATHS', title: 'Limits PP', tags: ['maths', 'pp'], createdAt: '2026-12-03T10:00:00Z' },
+    { id: 'g', volume: 'v1', pages: '10', unit: '', title: 'Shopping list', tags: [] },
+    { id: 'h', volume: 'v1', pages: 'Appendix A', unit: 'MATHS', title: 'Formulae', tags: ['maths'] }];
+  const s = N.stats(vols, all, { tags: 2 });
+  assert.deepStrictEqual(s.tags, [{ tag: 'PP', n: 5 }, { tag: 'definitions', n: 1 }], '"maths" only repeats the unit');
+  assert.deepStrictEqual(s.volumes, [
+    { id: 'v1', entries: 4, pages: 7, span: { lo: 4, hi: 10, pages: 7 }, skipped: 0, units: ['MATHS'] },
+    { id: 'v2', entries: 4, pages: 20, span: { lo: 126, hi: 183, pages: 58 }, skipped: 38, units: ['MAT1116', 'MAT1115', 'CPS1014'] },
+    { id: 'empty', entries: 0, pages: 0, span: null, skipped: 0, units: [] }]);
+  assert.deepStrictEqual(s.units.map(u => [u.unit, u.entries, u.pages, u.parts]), [
+    ['MATHS', 3, 7, [2, 0, 5]], ['MAT1116', 2, 7, [7, 0, 0]], ['CPS1014', 1, 10, [10, 0, 0]], ['MAT1115', 1, 3, [3, 0, 0]], ['', 1, 1, [0, 0, 1]]],
+    'most entries first, no unit code last; p.9 has two entries and counts under the more used tag');
+  for (const u of s.units) assert.strictEqual(u.parts.reduce((a, b) => a + b, 0), u.pages);
+  assert.deepStrictEqual([s.entries, s.pages, s.noUnit, s.shared], [8, 27, 1, 1], 'p.10 is under MATHS and under no unit');
+  assert.strictEqual(s.largest.id, 'v2');
+  assert.deepStrictEqual(s.recent.slice(0, 2).map(e => e.id), ['f', 'e'], 'newest first');
+  assert.strictEqual(N.stats(vols, all).tags[2].tag, 'proofs', '"proofs (ai)" counts as "proofs"');
+  const none = N.stats([], []);
+  assert.deepStrictEqual([none.units, none.pages, none.span, none.largest, none.recent], [[], 0, null, null, []]);
+});
+
 test('subjects find their pages by module code', () => {
   const subs = [{ id: 's', name: 'Vectors', code: 'MAT1116' }, { id: 't', name: 'No code' }];
   assert.strictEqual(N.subjectFor(es[0], subs).id, 's');

@@ -642,7 +642,8 @@
     font-size: 16px; padding: 12px 14px; min-height: 44px; text-decoration: none; cursor: pointer; }
   .more-list > :first-child { border-top: none; }
   @media (max-width: 720px) {
-    body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+    /* Room for the tab bar under the last row (on the panel: body is only as tall as the screen) */
+    .panel { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
     nav.topbar { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
     nav .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--surface);
       border-top: 1px solid var(--border); gap: 0; overflow: visible;
@@ -767,11 +768,57 @@
   .took-log .form { margin-top: 10px; }
   .e-warn { color: var(--warn); }
   .arch-subjects summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 12px; }
+  /* Notebooks: statistics */
+  .nbs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .nbs-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 16px 0; }
+  .nbs-strip > div { padding: 0 20px; border-left: 1px solid var(--border); min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+  .nbs-strip > div:first-child { border-left: none; }
+  .nbs-strip b { display: block; font-size: 22px; color: var(--text); margin: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nbs .card h3 { font-size: 14px; color: var(--text); margin-bottom: 2px; }
+  .nbs .card > .hint { margin-bottom: 10px; }
+  .nbs .chart-legend { margin: 0 0 10px; }
+  .nbs-two { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .nbs table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .nbs th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0 12px 6px 0; white-space: nowrap; }
+  .nbs td { border-top: 1px solid var(--border); padding: 8px 12px 8px 0; }
+  .nbs th:last-child, .nbs td:last-child { padding-right: 0; }
+  .nbs .num { text-align: right; }
+  .nbs .q, .nbs .nm { color: var(--muted); }
+  .nbs .nw { white-space: nowrap; }
+  .nbs .nm { margin-left: 8px; }
+  .nbs .code { font-family: var(--ds-font-mono); font-size: 12px; }
+  .nbs tfoot td { font-weight: 600; }
+  .nbs tr[tabindex] { cursor: pointer; }
+  .nbs tr[tabindex]:hover td { background: var(--ds-surface); }
+  .nbs tr[tabindex]:focus-visible { outline-offset: -2px; }
+  .nbs .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 8px; }
+  .nbs .draw { width: 34%; }
+  .nbs .ttl { width: 60%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nbs .k0 { --c: var(--ds-accent); } .nbs .k1 { --c: var(--ds-warn); } .nbs .k2 { --c: var(--ds-good); } .nbs .kx { --c: var(--ds-faint); }
+  .nbs-bar { display: flex; gap: 2px; height: 10px; }
+  .nbs-bar i { background: var(--c); min-width: 2px; }
+  .nbs-bar i:last-child { border-radius: 0 var(--ds-radius-xs) var(--ds-radius-xs) 0; }
+  .nbs-map { position: relative; height: 12px; min-width: 4px; background: var(--ds-surface); border-radius: var(--ds-radius-xs); overflow: hidden; }
+  .nbs-map i { position: absolute; top: 0; bottom: 0; background: var(--c); min-width: 1px; }
+  .nbs .sub2 { display: none; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .nbs .btn.small { margin-top: 10px; }
+  @media (max-width: 1100px) { .nbs-two { grid-template-columns: minmax(0, 1fr); } .nbs .nm.wide { display: none; } }
+  @media (max-width: 720px) {
+    .nbs-strip { grid-template-columns: 1fr 1fr; gap: 14px 0; padding: 14px 0; }
+    .nbs-strip > div { padding: 0 14px; }
+    .nbs-strip > div:nth-child(odd) { border-left: none; }
+    .nbs-strip > div:last-child { grid-column: 1 / -1; }
+    .nbs .wide { display: none; }
+    .nbs .sub2 { display: block; }
+    .nbs .draw { width: 38%; }
+    .nbs .nm { display: block; margin: 2px 0 0; }
+    .nbs .ttl { white-space: normal; max-width: none; width: auto; word-break: break-word; }
+  }
   @media (max-width: 900px) {
     .nb { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 720px) {
-    #nb-vols { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    #nb-vols { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
     #nb-vols .vl-h:not(.arch-t), #nb-vols .empty, .nb-hint { display: none; }
     #nb-vols .vi, #nb-vols .arch-t { display: flex; flex: none; width: auto; align-items: center; border: 1px solid var(--border);
       border-radius: var(--ds-radius-pill); padding: 5px 12px; gap: 6px; margin: 0; }
@@ -784,6 +831,10 @@
     .pc { min-height: 0; }
     .vstats { gap: 18px; }
     .nb-import { display: none; }
+    #panel-notebooks .toolbar { gap: 8px; }
+    #panel-notebooks .toolbar .sub { flex: 1 1 60%; }
+    #panel-notebooks .toolbar .seg { margin-left: 0; }
+    #panel-notebooks .toolbar button { padding-left: 9px; padding-right: 9px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 </style>
@@ -877,11 +928,14 @@
 
 <!-- ═══════════════ NOTEBOOKS ═══════════════ -->
 <div id="panel-notebooks" class="panel">
-  <div class="toolbar"><h2>Notebooks</h2><span class="sub" id="nb-sub"></span><span class="grow"></span>
+  <div class="toolbar"><h2>Notebooks</h2><span class="sub" id="nb-sub"></span>
+    <div class="seg" role="group" aria-label="View">
+      <button id="nb-mode-pages" onclick="setNbView('pages')">Pages</button><button id="nb-mode-stats" onclick="setNbView('stats')">Statistics</button></div>
+    <span class="grow"></span>
     <button class="btn nb-import" onclick="openImport()">Import</button>
     <button class="btn" onclick="openVolume(null)">+ Volume</button>
     <button class="btn primary" onclick="openEntry(null, {})">+ Page entry</button></div>
-  <div class="nb">
+  <div class="nb" id="nb-pages">
     <aside class="nb-side">
       <div class="card">
         <div class="nb-search">
@@ -894,6 +948,7 @@
     </aside>
     <main id="nb-main"></main>
   </div>
+  <div class="nbs" id="nb-stats" hidden></div>
 </div>
 
 <!-- ═══════════════ REMINDERS ═══════════════ -->
@@ -3635,7 +3690,9 @@ function renderSettings() {
 //  Notebooks: handwritten foolscap pages, by volume
 // ═══════════════════════════════════════════════════════════
 const NB = window.Notebooks;
-let nb = { vol: null, lastVol: null, q: '', unit: '', tag: '', showArch: false };
+// view: "pages" or "stats". A reload stays put; opening the app again starts with the pages.
+let nb = { vol: null, lastVol: null, q: '', unit: '', tag: '', showArch: false, allRows: {},
+           view: (() => { try { return sessionStorage.getItem('studytools.nbView') === 'stats' ? 'stats' : 'pages'; } catch { return 'pages'; } })() };
 let entryEditId = null, volEditId = null, volColour = 0;
 const volById = id => (data.volumes || []).find(v => v.id === id) || null;
 const entryById = id => (data.entries || []).find(e => e.id === id) || null;
@@ -3689,8 +3746,13 @@ function nbUnit(u) {
   if (u) nb.vol = null; else if (!nb.q.trim()) nb.vol = nb.lastVol || (defaultVolume() || {}).id || null;
   renderNotebooks();
 }
-function nbPickVolume(id) { nb.vol = id; nb.lastVol = id; nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; renderNotebooks(); }
-function goNotebooksUnit(code) { nb.unit = code; nb.q = ''; nb.vol = null; nb.tag = ''; $('nb-q').value = ''; showPanel('notebooks'); renderNotebooks(); }
+function setNbView(v) {
+  nb.view = v;
+  try { sessionStorage.setItem('studytools.nbView', v); } catch { /* private window */ }
+  renderNotebooks();
+}
+function nbPickVolume(id) { nb.vol = id; nb.lastVol = id; nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; setNbView('pages'); }
+function goNotebooksUnit(code) { nb.unit = code; nb.q = ''; nb.vol = null; nb.tag = ''; $('nb-q').value = ''; showPanel('notebooks'); setNbView('pages'); }
 
 function renderNotebooks() {
   const side = $('nb-vols'); if (!side || !data.entries) return;
@@ -3700,6 +3762,10 @@ function renderNotebooks() {
   if (nb.vol && !volById(nb.vol)) nb.vol = null;
   if (!nb.started && (data.volumes || []).length) { nb.started = true; nb.vol = nb.lastVol = (defaultVolume() || data.volumes[0]).id; }
   if (!nb.vol && !nb.q.trim() && !nb.unit && active.length) nb.vol = active[0].id;
+  const inStats = nb.view === 'stats';
+  $('nb-pages').hidden = inStats; $('nb-stats').hidden = !inStats;
+  for (const [id, on] of [['nb-mode-pages', !inStats], ['nb-mode-stats', inStats]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
+  if (inStats) { renderNbStats($('nb-stats')); return; }
   // Subject filter: every unit code used, named by its subject.
   const us = $('nb-unit'); us.innerHTML = '';
   us.append(new Option('All subjects', ''));
@@ -4021,6 +4087,138 @@ async function runImport(ev) {
     toast(`Imported ${r.added} page entr${r.added === 1 ? 'y' : 'ies'}${r.newVolumes ? ` in ${r.newVolumes} new volume${r.newVolumes === 1 ? '' : 's'}` : ''}${r.skipped ? `, ${r.skipped} already here` : ''}`);
   } catch (e) { toast(e.message, { bad: true }); }
   return false;
+}
+
+// ── Statistics (NB.stats does the counting) ──
+const fmtSpan = s => !s ? 'no page numbers' : s.lo === s.hi ? `p.${s.lo}` : `p.${s.lo}–${s.hi}`;
+const countOf = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
+function nbDay(iso) {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+}
+function nbTable(heads) {
+  const t = el('table'), h = el('thead'), r = el('tr'), b = el('tbody');
+  for (const [text, cls] of heads) { const th = el('th', cls || '', text); th.scope = 'col'; r.append(th); }
+  h.append(r); t.append(h, b);
+  return { t, b };
+}
+function nbTd(row, x, cls) { const d = el('td', cls || ''); if (x instanceof Node) d.append(x); else d.textContent = x; row.append(d); }
+function nbTr(open, title) {
+  const r = el('tr'); if (!open) return r;
+  r.tabIndex = 0; r.title = title; r.onclick = open; r.onkeydown = ev => { if (ev.key === 'Enter') open(); };
+  return r;
+}
+const nbDot = (v, text) => { const n = el('span', 'nw s' + (v ? v.colour : 0)); n.append(el('i', 'dot'), document.createTextNode(text)); return n; };
+// A long table shows ten rows, then "Show all".
+function nbRows(card, key, rows, draw) {
+  const cut = rows.length > 13 && !nb.allRows[key];
+  for (const x of cut ? rows.slice(0, 10) : rows) draw(x);
+  if (!cut) return;
+  const b = el('button', 'btn small', `Show all ${rows.length}`); b.type = 'button';
+  b.onclick = () => { nb.allRows[key] = true; renderNotebooks(); };
+  card.append(b);
+}
+
+function renderNbStats(box) {
+  box.innerHTML = '';
+  const all = data.entries, { active, archived } = volumesSorted(), vols = [...active, ...archived];
+  if (!all.length) { box.append(el('div', 'card empty', 'No pages logged yet. The statistics start with your first page entry.')); return; }
+  const st = NB.stats(data.volumes, all);
+  const units = st.units.filter(u => u.unit);
+  const strip = el('div', 'card nbs-strip');
+  const fig = (label, value, why) => { const d = el('div', '', label); const b = el('b', '', String(value)); b.title = value; d.append(b, document.createTextNode(why)); strip.append(d); };
+  const known = units.filter(u => data.subjects.some(s => s.code === u.unit)).length;
+  fig('Volumes', vols.length, archived.length ? `${active.length} active, ${archived.length} archived` : 'all active');
+  fig('Page entries', st.entries, st.noUnit ? `${st.noUnit} without a unit code` : 'all have a unit code');
+  fig('Unit codes', units.length, !known ? 'none match a subject yet' : known === 1 ? '1 matches one of your subjects' : `${known} match one of your subjects`);
+  fig('Pages logged', st.pages, st.span ? `from p.${st.span.lo} to p.${st.span.hi}` : 'no page numbers');
+  fig('Largest volume', volById(st.largest.id).name, `${countOf(st.largest.entries, 'entry', 'entries')}, ${countOf(st.largest.pages, 'page')}`);
+  const two = el('div', 'nbs-two');
+  two.append(nbStatsUnits(st), nbStatsRecent(st));
+  box.append(strip, nbStatsVolumes(st, vols), two);
+}
+
+function nbStatsVolumes(st, vols) {
+  const c = el('div', 'card');
+  c.append(el('h3', '', 'By volume'), el('p', 'hint', 'The strip runs from the first page logged to the last. Coloured parts are logged, empty parts were skipped.'));
+  const { t, b } = nbTable([['Volume'], ['Entries', 'num'], ['Pages', 'num'], ['Skipped', 'num wide'], ['Page range', 'wide'], ['', 'draw'], ['Units', 'wide'], ['Status', 'wide']]);
+  c.append(t);
+  const longest = Math.max(1, ...st.volumes.map(x => x.span ? x.span.pages : 0));
+  nbRows(c, 'volumes', vols, v => {
+    const x = st.volumes.find(y => y.id === v.id), r = nbTr(() => nbPickVolume(v.id), 'Open ' + v.name);
+    const range = x.entries ? fmtSpan(x.span) : 'no pages yet';
+    const name = el('div'); name.append(nbDot(v, v.name));
+    const more = [v.group, v.desc].filter(Boolean).join(' · ');
+    if (more) name.append(el('span', 'nm wide', more));
+    name.append(el('div', 'sub2', range + (x.skipped ? `, ${x.skipped}\u00a0skipped` : '') + (v.archived ? ', archived' : '')));
+    nbTd(r, name); nbTd(r, String(x.entries), 'num'); nbTd(r, String(x.pages), 'num');
+    nbTd(r, String(x.skipped), 'num wide' + (x.skipped ? '' : ' q')); nbTd(r, range, 'nw wide');
+    const map = el('div', 'nbs-map s' + v.colour);
+    if (x.span) {
+      map.style.width = x.span.pages / longest * 100 + '%';
+      for (const e of NB.entriesIn(v, data.entries)) {
+        const q = NB.pageRange(e.pages); if (!q) continue;
+        const i = el('i'); i.title = `${NB.fmtPages(e.pages)} ${e.title}`;
+        i.style.left = (q[0] - x.span.lo) / x.span.pages * 100 + '%';
+        i.style.width = `calc(${(q[1] - q[0] + 1) / x.span.pages * 100}% - ${isPhone() ? 0 : 1}px)`;
+        map.append(i);
+      }
+    }
+    nbTd(r, x.span ? map : '', 'draw');
+    nbTd(r, el('span', 'code', x.units.join(', ')), 'q wide'); nbTd(r, v.archived ? 'Archived' : 'Active', 'q wide');
+    b.append(r);
+  });
+  return c;
+}
+
+function nbStatsUnits(st) {
+  const c = el('div', 'card'), n = st.tags.length, names = [...st.tags.map(t => t.tag), n ? 'Other or no tag' : 'pages'];
+  const cls = i => i < n || !n ? 'k' + i : 'kx';
+  c.append(el('h3', '', 'By unit'), el('p', 'hint', 'Bars show pages' +
+    (n > 1 ? `, split by your ${n === 3 ? 'three ' : ''}most used tags. An entry with several tags counts under the most used one.` : '.') +
+    (st.shared ? ` ${st.shared === 1 ? '1 page is' : st.shared + ' pages are'} logged for more than one unit and count${st.shared === 1 ? 's' : ''} under each.` : '')));
+  if (n) {
+    const lg = el('div', 'chart-legend');
+    names.forEach((name, i) => { if (!st.units.some(u => u.parts[i])) return; const s = el('span', cls(i)); s.append(el('i'), document.createTextNode(name)); lg.append(s); });
+    c.append(lg);
+  }
+  const { t, b } = nbTable([['Unit'], ['Entries', 'num'], ['Pages', 'num'], ['', 'draw'], ['Volumes', 'wide'], ['Page span', 'wide']]);
+  c.append(t);
+  const most = Math.max(1, ...st.units.map(u => u.pages));
+  const volNames = ids => { const vs = ids.map(volById), plain = vs.every(v => /^volume\s+\S+$/i.test(v.name)); return vs.map(v => plain ? v.name.replace(/^volume\s+/i, '') : volShort(v)).join(', '); };
+  nbRows(c, 'units', st.units, u => {
+    const r = u.unit ? nbTr(() => goNotebooksUnit(u.unit), `Show the pages of ${unitName(u.unit)}`) : nbTr();
+    const name = el('div');
+    if (u.unit) name.append(el('span', 'code', u.unit)); else name.append(el('span', 'q', 'No unit code'));
+    if (u.unit && unitName(u.unit) !== u.unit) name.append(el('span', 'nm', unitName(u.unit)));
+    nbTd(r, name); nbTd(r, String(u.entries), 'num'); nbTd(r, String(u.pages), 'num');
+    const bar = el('div', 'nbs-bar'); bar.style.width = u.pages / most * 100 + '%';
+    const says = u.parts.map((p, i) => p && `${names[i]}: ${countOf(p, 'page')}`);
+    u.parts.forEach((p, i) => { if (!p) return; const x = el('i', cls(i)); x.style.flex = p + ' 0 0'; x.title = says[i]; bar.append(x); });
+    bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', says.filter(Boolean).join(', ') || 'No page numbers');
+    nbTd(r, bar, 'draw'); nbTd(r, volNames(u.volumes), 'q wide'); nbTd(r, fmtSpan(u.span), 'q nw wide');
+    b.append(r);
+  });
+  const f = el('tfoot'), r = el('tr');
+  nbTd(r, st.units.length > 13 && !nb.allRows.units ? `All ${st.units.length} units` : 'Total'); nbTd(r, String(st.entries), 'num'); nbTd(r, String(st.pages), 'num');
+  nbTd(r, '', 'draw'); nbTd(r, '', 'wide'); nbTd(r, '', 'wide');
+  f.append(r); t.append(f);
+  return c;
+}
+
+function nbStatsRecent(st) {
+  const c = el('div', 'card');
+  c.append(el('h3', '', 'Recently added'), el('p', 'hint', st.entries > st.recent.length ? 'The last ten entries. Press one to open it.' : 'Press an entry to open it.'));
+  const { t, b } = nbTable([['Added', 'wide'], ['Volume', 'wide'], ['Pages', 'wide'], ['Title'], ['Unit']]);
+  for (const e of st.recent) {
+    const v = volById(e.volume), r = nbTr(() => openEntry(e.id), e.title), day = nbDay(e.createdAt), pages = NB.fmtPages(e.pages);
+    nbTd(r, day, 'q nw wide'); nbTd(r, nbDot(v, volShort(v)), 'nw wide'); nbTd(r, pages, 'nw wide');
+    const title = el('div', '', e.title); title.append(el('div', 'sub2', [volShort(v), pages, day].filter(Boolean).join(', ')));
+    nbTd(r, title, 'ttl'); nbTd(r, el('span', 'code', e.unit), 'q nw');
+    b.append(r);
+  }
+  c.append(t);
+  return c;
 }
 
 // ── "Your notes" on an exam card (Settings, Notebooks) ──
