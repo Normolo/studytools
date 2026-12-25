@@ -708,6 +708,10 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.18.2 — 2026-12-25
+- **Study days**: much stronger steps between the shades. The top shade (3 h or more) is
+  now a bright mint in dark mode and a deep green in light mode.
+
 ### v0.18.1 — 2026-12-25
 - **Study days** has more contrast: empty days are a plain grey square, the four shades
   of green are further apart, and a key under the chart shows them from none to 3 h or more.
