@@ -251,3 +251,36 @@ test('notebooks: volumes, page entries, import, and subjects archived after thei
   r = await j('PUT', '/api/subjects/' + s.id, { archived: false });
   assert.ok(!('archived' in r.body));
 });
+
+test('the page and its scripts are sent compressed, and not again when unchanged', async () => {
+  for (const p of ['/', '/planner.js', '/notebooks.js']) {
+    const plain = await fetch(base + p, { headers: { 'Accept-Encoding': 'identity' } });
+    const gz = await fetch(base + p, { headers: { 'Accept-Encoding': 'gzip' } });
+    assert.strictEqual(plain.headers.get('content-encoding'), null);
+    assert.strictEqual(gz.headers.get('content-encoding'), 'gzip');
+    assert.ok(Number(gz.headers.get('content-length')) < Number(plain.headers.get('content-length')) / 2);
+    assert.strictEqual(await gz.text(), await plain.text());
+    const again = await fetch(base + p, { headers: { 'If-None-Match': gz.headers.get('etag') } });
+    assert.strictEqual(again.status, 304);
+    assert.strictEqual((await fetch(base + p, { headers: { 'If-None-Match': '"other"' } })).status, 200);
+  }
+});
+
+test('/api/data follows every change: saved here, refused halfway, or made to the file by hand', async () => {
+  const get = enc => fetch(base + '/api/data', { headers: { 'Accept-Encoding': enc } }).then(r => r.json());
+  const put = (p, m, body) => fetch(base + p, { method: m, body: JSON.stringify(body) });
+  const t = await (await put('/api/tasks', 'POST', { title: 'Cached?' })).json();
+  const title = d => d.tasks.find(x => x.id === t.id).title;
+  assert.strictEqual(title(await get('gzip')), 'Cached?');
+  await put('/api/tasks/' + t.id, 'PUT', { title: 'Changed' });
+  assert.strictEqual(title(await get('gzip')), 'Changed');
+  assert.deepStrictEqual(await get('gzip'), await get('identity'));
+  // The first update is fine, the second is not: nothing of it may show.
+  const r = await put('/api/tasks/bulk', 'POST', { update: [{ id: t.id, patch: { title: 'Half' } }, { id: 'nope', patch: {} }] });
+  assert.strictEqual(r.status, 404);
+  assert.strictEqual(title(await get('identity')), 'Changed');
+  const file = path.join(dir, 'data.json');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"Changed"', '"By hand"'));
+  assert.strictEqual(title(await get('gzip')), 'By hand');
+  await put('/api/tasks/' + t.id, 'DELETE');
+});

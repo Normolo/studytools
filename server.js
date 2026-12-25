@@ -7,6 +7,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
 const Planner = require('./planner.js'); // pure planning logic, shared with the page
 const Notebooks = require('./notebooks.js'); // foolscap volumes and page entries, shared with the page
 const Google = require('./google.js');   // Google sign-in, Calendar and Tasks
@@ -51,10 +53,25 @@ McpAuth.init(DATA_DIR, log);            // the Claude connector's sign-ins, DATA
 const HTML_FILE   = path.join(__dirname, 'index.html');
 // What deploy.sh last installed here. Absent in a checkout run by hand.
 const DEPLOYED_FILE = path.join(__dirname, 'deployed.json');
-// The version is read per request, so a version bump alone needs no restart.
+
+// What a file holds, worked out again only when the file has changed: every call
+// looks at its inode, size and time stamp, which is far quicker than reading it.
+// A file edited or restored by hand is therefore picked up at the next request.
+// `make` gets the file's bytes. Throws like readFileSync when it can't be read.
+function fileSig(st) { return `${st.ino}:${st.size}:${st.mtimeNs}`; }
+function watched(file, make) {
+  let sig = null, value;
+  return () => {
+    const now = fileSig(fs.statSync(file, { bigint: true }));
+    if (now !== sig) { value = make(fs.readFileSync(file)); sig = now; }
+    return value;
+  };
+}
+
+// The version is looked up per request, so a version bump alone needs no restart.
+const packageVersion = watched(path.join(__dirname, 'package.json'), b => JSON.parse(b.toString('utf8')).version || null);
 function appVersion() {
-  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version || null; }
-  catch { return null; }
+  try { return packageVersion(); } catch { return null; }
 }
 
 // ---------------------------------------------------------------------------
@@ -97,11 +114,33 @@ function freshData() {
 // /healthz reports unhealthy until it is restored.
 let dataFault = null;
 
+// data.json's text as last read or written: { sig, text, shared, body }.
+let stored = null;
+function storedText() {
+  const sig = fileSig(fs.statSync(DATA_FILE, { bigint: true }));
+  if (!stored || stored.sig !== sig) stored = { sig, text: fs.readFileSync(DATA_FILE, 'utf8') };
+  return stored.text;
+}
+
+// The data to look at and never change: one copy, shared by every reader until
+// data.json changes. To change something, take your own copy with loadData().
+function readData() {
+  try { storedText(); } catch { stored = null; }
+  if (!stored) return loadData();
+  if (!stored.shared) {
+    const d = loadData();
+    if (dataFault || !stored) return d;
+    stored.shared = d;
+  }
+  return stored.shared;
+}
+
 function loadData() {
   let raw;
   try {
-    raw = fs.readFileSync(DATA_FILE, 'utf8');
+    raw = storedText();
   } catch (e) {
+    stored = null;
     if (e.code === 'ENOENT') { dataFault = null; return freshData(); }
     dataFault = `cannot read data.json: ${e.message}`;
     log('error', dataFault);
@@ -186,8 +225,11 @@ function saveData(data) {
   }
   dailySnapshot();
   try { fs.copyFileSync(DATA_FILE, DATA_BAK); } catch { /* first save */ }
-  fs.writeFileSync(DATA_TMP, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o640 });
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(DATA_TMP, text, { encoding: 'utf8', mode: 0o640 });
+  const sig = fileSig(fs.statSync(DATA_TMP, { bigint: true }));   // a rename changes none of it
   fs.renameSync(DATA_TMP, DATA_FILE);
+  stored = { sig, text };
   sseBroadcast('change', { ts: Date.now() });
 }
 
@@ -352,14 +394,30 @@ function send(res, status, body) {
   res.end(payload);
 }
 
+const deployedFacts = watched(DEPLOYED_FILE, b => {
+  const d = JSON.parse(b.toString('utf8'));
+  return { ref: d.ref || null, pr: Number.isInteger(d.pr) ? d.pr : null, commit: d.commit || null,
+           subject: d.subject || null, at: d.at || null };
+});
 function deployedInfo() {
-  try {
-    const d = JSON.parse(fs.readFileSync(DEPLOYED_FILE, 'utf8'));
-    return { ref: d.ref || null, pr: Number.isInteger(d.pr) ? d.pr : null, commit: d.commit || null,
-             subject: d.subject || null, at: d.at || null };
-  } catch {
-    return null;
-  }
+  try { return deployedFacts(); } catch { return null; }
+}
+
+const takesGzip = req => /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+
+// A file for the browser: { buf, gz (null for images), etag }.
+function packed(buf, ct) {
+  return { buf, gz: /^image\/png/.test(ct) ? null : zlib.gzipSync(buf),
+           etag: 'W/"' + crypto.createHash('sha256').update(buf).digest('base64url').slice(0, 22) + '"' };
+}
+// Send it compressed when the browser takes that, or as "304, you have it" when it does.
+function sendPacked(req, res, f, ct, cache) {
+  const head = { 'Cache-Control': cache, ETag: f.etag, Vary: 'Accept-Encoding' };
+  const has = String(req.headers['if-none-match'] || '').split(',').map(x => x.trim().replace(/^W\//, ''));
+  if (has.includes(f.etag.slice(2))) { res.writeHead(304, head); return res.end(); }
+  const gz = f.gz && takesGzip(req), body = gz ? f.gz : f.buf;
+  res.writeHead(200, { ...head, 'Content-Type': ct, 'Content-Length': body.length, ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+  res.end(body);
 }
 
 // Static files served as they are from beside server.js. Each one must also be
@@ -374,6 +432,34 @@ const STATIC_ASSETS = {
   '/notebooks.js':         ['text/javascript; charset=utf-8', 'no-cache'],
   '/sw.js':                ['text/javascript; charset=utf-8', 'no-cache'],   // service worker: shows notifications
 };
+
+const staticFile = Object.fromEntries(Object.entries(STATIC_ASSETS).map(([p, [ct]]) =>
+  [p, watched(path.join(__dirname, p.slice(1)), buf => packed(buf, ct))]));
+
+// The page. planner.js and notebooks.js get the version in their address, so a page
+// never runs with an older copy of them (a cached one, or a home-screen app's).
+let page = null;   // { html, version, file }: as last sent
+const pageSource = watched(HTML_FILE, b => b.toString('utf8'));
+function pageFile() {
+  const html = pageSource(), version = appVersion() || '0';
+  if (!page || page.html !== html || page.version !== version) {
+    const v = encodeURIComponent(version);
+    page = { html, version, file: packed(Buffer.from(html
+      .replace('src="/planner.js"', `src="/planner.js?v=${v}"`)
+      .replace('src="/notebooks.js"', `src="/notebooks.js?v=${v}"`)), 'text/html') };
+  }
+  return page.file;
+}
+
+// GET /api/data's answer, kept until the data (or what is installed) changes.
+function dataBody(gzip) {
+  const d = readData(), about = JSON.stringify([appVersion(), deployedInfo()]);
+  const make = () => Buffer.from(JSON.stringify({ ...d, version: appVersion(), deployed: deployedInfo(), themes: THEMES }));
+  if (!stored || stored.shared !== d) { const b = make(); return gzip ? zlib.gzipSync(b, { level: 1 }) : b; }   // no data.json yet, or a broken one
+  if (!stored.body || stored.body.about !== about) stored.body = { about, plain: make(), gz: null };
+  if (gzip && !stored.body.gz) stored.body.gz = zlib.gzipSync(stored.body.plain, { level: 1 });
+  return gzip ? stored.body.gz : stored.body.plain;
+}
 
 // ---------------------------------------------------------------------------
 // The README as a themed docs page (marked is vendored: no CDN).
@@ -630,22 +716,15 @@ async function handle(req, res) {
   }
 
   if (method === 'GET' && (p === '/' || p === '/index.html')) {
-    // planner.js gets the version in its address, so a page never runs with
-    // an older copy of it (a cached one, or a home-screen app's).
-    const html = Buffer.from(fs.readFileSync(HTML_FILE, 'utf8')
-      .replace('src="/planner.js"', `src="/planner.js?v=${encodeURIComponent(appVersion() || '0')}"`)
-      .replace('src="/notebooks.js"', `src="/notebooks.js?v=${encodeURIComponent(appVersion() || '0')}"`));
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length, 'Cache-Control': 'no-cache' });
-    return res.end(html);
+    return sendPacked(req, res, pageFile(), 'text/html; charset=utf-8', 'no-cache');
   }
 
   if (method === 'GET' && Object.prototype.hasOwnProperty.call(STATIC_ASSETS, p)) {
     const [ct, cache] = STATIC_ASSETS[p];
-    let buf;
-    try { buf = fs.readFileSync(path.join(__dirname, p.slice(1))); }
+    let f;
+    try { f = staticFile[p](); }
     catch { return send(res, 404, { error: 'Not found' }); }
-    res.writeHead(200, { 'Content-Type': ct, 'Content-Length': buf.length, 'Cache-Control': cache });
-    return res.end(buf);
+    return sendPacked(req, res, f, ct, cache);
   }
 
   if (method === 'GET' && (p === '/readme' || p === '/README.md')) {
@@ -655,7 +734,7 @@ async function handle(req, res) {
   }
 
   if (method === 'GET' && p === '/healthz') {
-    const d = loadData();
+    const d = readData();
     const base = { ts: new Date().toISOString(), version: appVersion(), deployed: deployedInfo() };
     if (dataFault) return send(res, 500, { ok: false, error: dataFault, ...base });
     const g = Google.status();
@@ -687,7 +766,7 @@ async function handle(req, res) {
   if (method === 'GET' && p === '/api/google') {
     const st = Google.status();
     if (st.connected && !st.needsReconnect && st.calendarAccess) {
-      try { st.calendars = await Google.calendars(loadData().settings.calendarChoice); }
+      try { st.calendars = await Google.calendars(readData().settings.calendarChoice); }
       catch (e) { st.error = e.message; }
     }
     if (st.connected && !st.needsReconnect && st.tasksAccess) {
@@ -704,7 +783,7 @@ async function handle(req, res) {
 
   // ---- Reminders: a Google Tasks list, read and written straight through ----
   if (p === '/api/reminders' || p.startsWith('/api/reminders/')) {
-    const listId = loadData().settings.remindersList;
+    const listId = readData().settings.remindersList;
     if (!listId) return send(res, 409, { error: 'No reminders list is linked yet (Settings, Google account)' });
     const id = p.length > '/api/reminders/'.length ? decodeURIComponent(p.slice('/api/reminders/'.length)) : null;
     try {
@@ -738,8 +817,10 @@ async function handle(req, res) {
   }
 
   if (method === 'GET' && p === '/api/data') {
-    const d = loadData();
-    return send(res, 200, { ...d, version: appVersion(), deployed: deployedInfo(), themes: THEMES });
+    const gzip = takesGzip(req), body = dataBody(gzip);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length, Vary: 'Accept-Encoding',
+                         ...(gzip ? { 'Content-Encoding': 'gzip' } : {}) });
+    return res.end(body);
   }
 
   if (method === 'PUT' && p === '/api/settings') {
@@ -973,7 +1054,7 @@ async function handle(req, res) {
     const days = Math.min(42, Math.max(1, parseInt(url.searchParams.get('days'), 10) || 7));
     if (!Planner.validDate(from)) return send(res, 400, { error: 'from must be a date (YYYY-MM-DD)' });
     const to = Planner.addDays(from, days - 1);
-    const d = loadData();
+    const d = readData();
     const g = Google.status();
     if (g.connected && g.calendarAccess) {
       if (url.searchParams.get('fresh') === '1') Google.forget();
@@ -999,7 +1080,7 @@ async function handle(req, res) {
   if (method === 'GET' && p === '/api/exams') {
     const today = url.searchParams.get('today');
     if (!Planner.validDate(today)) return send(res, 400, { error: 'today must be a date (YYYY-MM-DD)' });
-    const d = loadData();
+    const d = readData();
     const g = Google.status();
     if (g.connected && g.calendarAccess) {
       try {
@@ -1145,7 +1226,7 @@ async function pushTick(now) {
     const st = WebPush.load();
     if (!st.devices.length) return;
     const tz = [...st.devices].reverse().map(x => x.tz).find(Boolean) || null;
-    const d = loadData();
+    const d = readData();
     now = now || new Date();
     let exams = null;
     if (Notify.morningDue(now, tz, d.settings, st.sent) && d.settings.notifyExams !== false) {

@@ -448,6 +448,9 @@
   .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
   /* A row: tick, title, chips. When the chips don't fit beside a title of at
      least 240px they go on a line of their own under it, never squeezing it. */
+  /* Rows and page cards out of sight are not laid out until you scroll to them. */
+  #tasks-list .row, .nrow { content-visibility: auto; contain-intrinsic-size: auto 56px; }
+  .pc { content-visibility: auto; contain-intrinsic-size: auto 130px; }
   .row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 14px; }
   .row:first-of-type { border-top: none; }
   .row .tt { flex: 1 1 240px; min-width: 0; cursor: pointer; }
@@ -1369,8 +1372,9 @@ async function api(method, path, body) {
 
 async function load() {
   try {
-    data = await api('GET', '/api/data');
-    render();
+    const fresh = await api('GET', '/api/data');
+    // Often this is the echo of a change made here: already on the page, nothing to draw again.
+    if (snapshot(fresh) !== drawn) { data = fresh; render(); }
     loadCalendar();
     loadGoogle();
     loadExams();
@@ -1405,9 +1409,11 @@ async function updateTask(id, patch, label) {
   render();
   try {
     const saved = await api('PUT', '/api/tasks/' + id, patch);
+    // Drawn already, unless the server changed more than was asked (its time stamp aside).
+    const asDrawn = Object.keys(saved).every(k => k === 'updatedAt' || JSON.stringify(saved[k]) === JSON.stringify(t[k]));
     Object.assign(t, saved);
     if (label) { undoStack.push({ kind: 'update', id, before }); toast(label, { undo: true }); }
-    render();
+    if (asDrawn) { drawn = snapshot(data); refresh('subjects'); } else render();
   } catch (e) {
     Object.assign(t, before);
     render();
@@ -1606,11 +1612,11 @@ function showPanel(name) {
   }
   $('nav-more').classList.toggle('active', ['reminders', 'subjects', 'settings'].includes(name));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  if (stale.has(name) || (drawnDay && drawnDay !== todayStr())) refresh(name);
   if (name === 'week') { renderWeek(); scrollToWork(); }
   if (name === 'reminders') loadReminders();
   if (name === 'exams') loadExams();
   if (name === 'settings') { renderPush(); renderMcp(); }
-  if (name === 'subjects') renderSubjectCharts();
 }
 window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
 
@@ -1717,7 +1723,9 @@ function setMode(mode, date) {
 }
 narrow.addEventListener('change', () => { view.anchor = null; renderWeek(); loadCalendar(); });
 
-function hourPx() { return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour')) || 48; }
+// Read once: asking for a computed style in the middle of drawing makes the browser work out every style again.
+let hourMemo = 0;
+function hourPx() { return hourMemo || (hourMemo = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hour')) || 48); }
 function minToPx(m) { return m / 60 * hourPx(); }
 
 function scrollToWork() {
@@ -2629,12 +2637,14 @@ let exams = { list: [], demo: true, loaded: false, error: null };
 async function loadExams(fresh) {
   try {
     const r = await api('GET', '/api/exams?today=' + todayStr() + (fresh ? '&fresh=1' : ''));
-    exams = { list: r.exams || [], demo: r.demo, loaded: true, error: r.error || null };
+    const next = { list: r.exams || [], demo: r.demo, loaded: true, error: r.error || null };
+    if (JSON.stringify(next) === JSON.stringify(exams)) return;
+    exams = next;
   } catch (e) { exams = { ...exams, loaded: true, error: e.message }; }
-  renderExams(); renderTasks(); renderToday(); renderWeek(); renderSubjectCharts();
+  refresh('exams', 'tasks', 'today', 'week', 'subjects');
 }
 // Exams from today on, soonest first.
-function upcomingExams() { const t = todayStr(); return exams.list.filter(e => e.date >= t); }
+function upcomingExams() { return once('upcoming', () => { const t = todayStr(); return exams.list.filter(e => e.date >= t); }); }
 function examOf(t) { return P.examFor(t, upcomingExams(), data.subjects); }
 // A past paper's year, after its length in a task row.
 function paperMeta(t, meta) {
@@ -2806,7 +2816,7 @@ function renderTasks() {
       const all = ts.every(t => picked.has(t.id));
       if (selectMode) {
         const b = el('button', 'all', all ? 'Clear these' : 'Select all');
-        b.onclick = () => { for (const t of ts) all ? picked.delete(t.id) : picked.add(t.id); renderTasks(); };
+        b.onclick = () => { for (const t of ts) all ? picked.delete(t.id) : picked.add(t.id); refresh('tasks'); };
         gt.append(b);
       }
     }
@@ -2823,7 +2833,7 @@ let pickOrder = [], lastPicked = null, selectMode = false;
 function toggleSelectMode() {
   selectMode = !selectMode;
   if (!selectMode) picked.clear();
-  renderTasks();
+  refresh('tasks');
 }
 function pickTask(id, on, range) {
   if (range && lastPicked && pickOrder.includes(lastPicked)) {
@@ -2831,7 +2841,7 @@ function pickTask(id, on, range) {
     for (const x of pickOrder.slice(a, b + 1)) on ? picked.add(x) : picked.delete(x);
   } else on ? picked.add(id) : picked.delete(id);
   lastPicked = id;
-  renderTasks();
+  refresh('tasks');
 }
 function renderBulkBar() {
   const bar = $('bulk-bar');
@@ -2870,7 +2880,7 @@ function renderBulkBar() {
   B('Mark not done', () => bulkUpdate(() => ({ done: false }), 'Marked not done'));
   B('Delete', bulkDelete, 'danger');
   bar.append(el('span', 'grow'));
-  B('Clear selection', () => { picked.clear(); renderTasks(); });
+  B('Clear selection', () => { picked.clear(); refresh('tasks'); });
 }
 
 // Change every picked task; one undo puts them all back.
@@ -2993,6 +3003,7 @@ function renderSubjectCharts() {
   const box = $('subj-charts'); if (!box) return;
   // Charts are drawn at the card's real width, so their text stays at its
   // true size. Hidden (another tab), nothing is drawn until the tab opens.
+  if (!$('panel-subjects').classList.contains('active')) return;
   const bw = box.clientWidth; if (!bw) return;
   const cols = getComputedStyle(box).gridTemplateColumns.split(' ').length;
   const W = Math.max(260, Math.floor((bw - 16 * (cols - 1)) / cols) - 40);
@@ -3001,7 +3012,7 @@ function renderSubjectCharts() {
   box.append(chartWeekly(today, W), chartAccuracy(W), chartWorkLeft(today), chartStudyDays(today, W));
 }
 let chartsResize = 0;
-addEventListener('resize', () => { clearTimeout(chartsResize); chartsResize = setTimeout(renderSubjectCharts, 150); });
+addEventListener('resize', () => { hourMemo = 0; clearTimeout(chartsResize); chartsResize = setTimeout(renderSubjectCharts, 150); });
 
 // A: study hours per week, stacked by subject
 // Zoom of the weekly hours chart: weeks shown up to this one (past) and after
@@ -3204,7 +3215,7 @@ async function delSubject(id) {
 async function loadGoogle() {
   try { google = await api('GET', '/api/google'); }
   catch (e) { google = { error: e.message }; }
-  renderGoogle(); renderSettings();
+  refresh('settings');
 }
 
 function renderGoogle() {
@@ -3308,7 +3319,7 @@ async function setCalendarShown(id, shown) {
 async function disconnectGoogle() {
   try {
     google = await api('POST', '/api/google/disconnect');
-    renderGoogle(); renderSettings(); loadCalendar(true);
+    refresh('settings'); loadCalendar(true);
     toast('Google disconnected');
   } catch (e) { toast('Could not disconnect: ' + e.message, { bad: true }); }
 }
@@ -3385,7 +3396,7 @@ async function loadReminders() {
   try { reminders = await api('GET', '/api/reminders'); }
   catch (e) { reminders = { error: e.message }; }
   renderReminders();
-  if (data && data.tasks.some(t => t.reminders)) { renderToday(); renderTasks(); }
+  if (data && data.tasks.some(t => t.reminders)) refresh('today', 'tasks');
 }
 // Links between tasks and reminders (kept on the task, as reminder ids).
 const trunc = (s, n) => (s = String(s || '')).length > n ? s.slice(0, n - 1) + '…' : s;
@@ -3729,10 +3740,18 @@ let entryEditId = null, volEditId = null, volColour = 0;
 const volById = id => (data.volumes || []).find(v => v.id === id) || null;
 const entryById = id => (data.entries || []).find(e => e.id === id) || null;
 const volShort = v => v ? v.name.replace(/^Volume\s+/i, 'Vol ').replace(/^Booklet\s+/i, 'Bk ') : '?';
-const entriesOfTask = t => (data.entries || []).filter(e => e.task === t.id).sort(NB.byPage);
+function entriesOfTask(t) {
+  const by = once('entriesByTask', () => {
+    const m = new Map();
+    for (const e of data.entries || []) if (e.task) m.has(e.task) ? m.get(e.task).push(e) : m.set(e.task, [e]);
+    for (const es of m.values()) es.sort(NB.byPage);
+    return m;
+  });
+  return by.get(t.id) || [];
+}
 // Subjects for the pickers: archived ones only when already chosen.
 const liveSubjects = keep => data.subjects.filter(s => !s.archived || s.id === keep);
-const shortDate = iso => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+const shortDate = iso => fmtDM.format(new Date(iso));
 function volBadge(v) { return el('span', 'vbadge s' + (v ? v.colour : 0), volShort(v)); }
 function pageChip(e) {
   const b = el('button', 'nchip', '✎ ' + volShort(volById(e.volume)) + ' ' + NB.fmtPages(e.pages));
@@ -3771,17 +3790,17 @@ function hlInto(node, text, q) {
 function nbSearch(q) {
   nb.q = q; nb.tag = '';
   if (!q.trim() && !nb.unit) nb.vol = nb.lastVol || (defaultVolume() || {}).id || null;
-  renderNotebooks();
+  refresh('notebooks');
 }
 function nbUnit(u) {
   nb.unit = u; nb.tag = '';
   if (u) nb.vol = null; else if (!nb.q.trim()) nb.vol = nb.lastVol || (defaultVolume() || {}).id || null;
-  renderNotebooks();
+  refresh('notebooks');
 }
 function setNbView(v) {
   nb.view = v;
   try { sessionStorage.setItem('studytools.nbView', v); } catch { /* private window */ }
-  renderNotebooks();
+  refresh('notebooks');
 }
 function nbPickVolume(id) { nb.vol = id; nb.lastVol = id; nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; setNbView('pages'); }
 function goNotebooksUnit(code) { nb.unit = code; nb.q = ''; nb.vol = null; nb.tag = ''; $('nb-q').value = ''; showPanel('notebooks'); setNbView('pages'); }
@@ -3825,7 +3844,7 @@ function renderNotebooks() {
     const open = nb.showArch || archived.some(v => v.id === nb.vol);
     const t = el('button', 'vl-h arch-t'); t.type = 'button';
     t.append(el('span', '', `Archived (${archived.length})`), el('span', '', open ? '▾' : '▸'));
-    t.onclick = () => { nb.showArch = !open; renderNotebooks(); };
+    t.onclick = () => { nb.showArch = !open; refresh('notebooks'); };
     side.append(t);
     if (open) for (const v of archived) side.append(vi(v));
   }
@@ -3878,8 +3897,8 @@ function renderNbVolume(main, v) {
   if (!v.archived) stat('p.' + NB.nextFreePage(v, data.entries), 'next free page');
   head.append(top, st);
   main.append(head);
-  const chips = tagChips(es, nb.tag, t => { nb.tag = t; renderNotebooks(); });
-  if (chips) main.append(chips); else main.append(el('div', '', '')).style.height = '12px';
+  const chips = tagChips(es, nb.tag, t => { nb.tag = t; refresh('notebooks'); });
+  if (chips) main.append(chips); else { const gap = el('div'); gap.style.height = '12px'; main.append(gap); }
   if (!es.length) { main.append(el('div', 'card empty', 'No pages logged in this volume yet.')); return; }
   const shown = withTag(es, nb.tag);
   const items = shown.map(e => ({ k: (NB.pageRange(e.pages) || [Infinity])[0], node: () => nbCard(e) }));
@@ -3949,10 +3968,10 @@ function renderNbSearch(main) {
   if (q) txt.append(el('span', 'muted', ' and '), el('b', '', `${tasks.length} task${tasks.length === 1 ? '' : 's'}`));
   txt.append(el('span', 'muted', (q ? ` match “${q}”` : '') + (nb.unit ? ` in ${unitName(nb.unit)}` : '') + ', in every volume, archived ones too'));
   const clr = el('button', 'btn small', 'Clear'); clr.type = 'button';
-  clr.onclick = () => { nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; nb.vol = nb.lastVol || (defaultVolume() || {}).id || null; renderNotebooks(); };
+  clr.onclick = () => { nb.q = ''; nb.unit = ''; nb.tag = ''; $('nb-q').value = ''; nb.vol = nb.lastVol || (defaultVolume() || {}).id || null; refresh('notebooks'); };
   sum.append(txt, el('span', 'grow'), clr);
   main.append(sum);
-  const chips = tagChips(base, nb.tag, t => { nb.tag = t; renderNotebooks(); });
+  const chips = tagChips(base, nb.tag, t => { nb.tag = t; refresh('notebooks'); });
   if (chips) main.append(chips);
   const box = el('div', 'card');
   const { active, archived } = volumesSorted();
@@ -4147,7 +4166,7 @@ function nbRows(card, key, rows, draw) {
   for (const x of cut ? rows.slice(0, 10) : rows) draw(x);
   if (!cut) return;
   const b = el('button', 'btn small', `Show all ${rows.length}`); b.type = 'button';
-  b.onclick = () => { nb.allRows[key] = true; renderNotebooks(); };
+  b.onclick = () => { nb.allRows[key] = true; refresh('notebooks'); };
   card.append(b);
 }
 
@@ -4303,19 +4322,52 @@ function setupTookLog(t) {
     : null;
 }
 
+// Only the panel on screen is drawn. The others are marked stale and drawn when
+// they are opened (showPanel), so a change costs one panel, not all of them.
+const DRAW = {
+  today: [renderToday], week: [renderWeek, renderPlanBar], tasks: [renderTasks], exams: [renderExams],
+  notebooks: [renderNotebooks], subjects: [renderSubjects, renderSubjectCharts], settings: [renderSettings, () => { if (google) renderGoogle(); }],
+};
+const stale = new Set();
+function refresh(...names) {
+  for (const n of names) {
+    if (!$('panel-' + n).classList.contains('active')) { stale.add(n); continue; }
+    stale.delete(n);
+    memo = new Map();
+    try { for (const fn of DRAW[n]) fn(); } finally { memo = null; }
+  }
+}
+// Worked out once while a panel is drawn, not once per row. Outside of drawing: every time.
+let memo = null;
+function once(key, fn) {
+  if (!memo) return fn();
+  if (!memo.has(key)) memo.set(key, fn());
+  return memo.get(key);
+}
+// The data (and the day) as last drawn, to tell whether a reload brings anything new.
+let drawn = '', drawnDay = '';
+function snapshot(d) { return todayStr() + JSON.stringify(d); }
+
 function render() {
   if (selectedId && !taskById(selectedId)) selectedId = null;
   $('version').textContent = data.version ? 'v' + data.version : '';
-  renderToday(); renderWeek(); renderPlanBar(); renderTasks(); renderExams(); renderNotebooks(); renderSubjects(); renderSubjectCharts(); renderSettings();
+  drawn = snapshot(data); drawnDay = todayStr();
+  refresh(...Object.keys(DRAW));
   updateBadge();
 }
+
 
 // Other tabs and devices: re-fetch when the server says something changed
 // (after this tab's own drag, if one is under way).
 function listen() {
   if (!('EventSource' in window)) return;
   const es = new EventSource('/api/events');
-  es.addEventListener('change', () => { if (drag || mdrag) reloadWanted = true; else load(); });
+  // The first change is fetched at once; a burst (a sync, a bulk edit) is then one reload every 300 ms.
+  let next = 0, timer = 0;
+  es.addEventListener('change', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { next = Date.now() + 300; if (drag || mdrag) reloadWanted = true; else load(); }, Math.max(0, next - Date.now()));
+  });
 }
 // Keep the red line on the current time, and roll over at midnight.
 setInterval(() => { if (!drag) renderWeek(); }, 60000);

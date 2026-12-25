@@ -270,9 +270,16 @@ function zoneOf(cals) {
 }
 
 // 'YYYY-MM-DD' and minutes after midnight of an instant, in time zone `tz`.
+// Making a formatter is slow (about 0.1 ms) and there are thousands of calls for a
+// few months of events, so each time zone's is kept.
+const formatters = new Map();
 function localParts(ms, tz) {
-  const f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
-                                               hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  let f = formatters.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+                                           hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    formatters.set(tz, f);
+  }
   const o = {};
   for (const p of f.formatToParts(new Date(ms))) o[p.type] = p.value;
   return { date: `${o.year}-${o.month}-${o.day}`, min: Number(o.hour) * 60 + Number(o.minute) };
@@ -349,6 +356,8 @@ function eventPieces(ev, tz, calendarName, calendarId, colour, palette) {
   return out;
 }
 
+const pieces = new WeakMap();             // a cached list of events -> its pieces
+
 // The events of the shown calendars from `from` for `days` days, as pieces.
 async function events(from, days, choice) {
   const cals = await calendars(choice);
@@ -373,7 +382,14 @@ async function events(from, days, choice) {
   })));
   const out = [];
   shown.forEach((c, i) => {
-    for (const ev of lists[i]) for (const p of eventPieces(ev, tz, c.name, c.id, c.colour, palette)) if (p.date >= from && p.date <= to) out.push(p);
+    // Worked out once per answer from Google (kept for a minute), not at every request.
+    const key = JSON.stringify([tz, c.name, c.colour, palette]);
+    let hit = pieces.get(lists[i]);
+    if (!hit || hit.key !== key) {
+      hit = { key, list: lists[i].flatMap(ev => eventPieces(ev, tz, c.name, c.id, c.colour, palette)).filter(p => p.date >= from && p.date <= to) };
+      pieces.set(lists[i], hit);
+    }
+    for (const p of hit.list) out.push(p);
   });
   return { timeZone: tz, events: out, calendars: cals };
 }
@@ -408,8 +424,9 @@ function forgetEvents() { calendarCache.clear(); }
 // ---------------------------------------------------------------------------
 // Google Tasks
 // ---------------------------------------------------------------------------
-// Your task lists: [{ id, name }].
-async function taskLists() {
+// Your task lists: [{ id, name }]. The page asks after every change, so they are kept for a minute.
+function taskLists() { return cached('taskLists', 60 * 1000, readTaskLists); }
+async function readTaskLists() {
   const out = [];
   let page = '';
   for (let i = 0; i < 10; i++) {

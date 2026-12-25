@@ -691,6 +691,12 @@ On every save the server copies `data.json` to `backups/data-YYYY-MM-DD.json` (o
 `data.json`, which is atomic. If `data.json` cannot be read, `/healthz` returns 500 and
 every save is refused with 503 until the file is restored from `.bak` or `backups/`.
 
+The server keeps the last text of `data.json` in memory and looks at the file's inode, size
+and time stamp at every request, so a file edited or restored by hand is picked up at once.
+In `server.js`, `readData()` is one shared copy to look at only; to change something, take
+your own copy with `loadData()` and `saveData()` it. The page and its scripts are sent
+compressed with an `ETag`, so opening the app again fetches only what changed.
+
 ## Design language
 
 The look is shared with cashflow and the homelab board through **Normolo/design-system**.
@@ -701,6 +707,21 @@ the scale, or if a label is in Title Case. To change the look, release it in
 Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
+
+### v0.17.1 — 2026-12-25
+- **Much less work per change.** Changing a task draws only the page you are looking at,
+  once; it used to draw all of them, three times or more. The other pages are drawn when you
+  open them.
+- The server works out calendar events once a minute instead of at every request, and much
+  faster (it made a new date formatter for every event): the exams answer took about 80 ms,
+  now under 1 ms.
+- The page is sent compressed, and not again when it has not changed: opening the app again
+  fetches about 12 KB instead of 350 KB.
+- Long task lists and notebook pages are laid out as you scroll to them.
+- Your Google Tasks lists in Settings are asked for once a minute at most, not after every
+  change: a list you just made in Google can take a minute to show.
+- Fixed: the app could not load ("Could not load") when the notebook volume it opened with
+  had no tagged entries, such as one you just added.
 
 ### v0.17.0 — 2026-12-23
 - **No two subjects share a colour.** A subject's colour comes from a hash of its name, and
