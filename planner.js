@@ -248,11 +248,13 @@
     return out;
   }
   // The last `weeks` weeks up to the one holding `today`, then `ahead` more,
-  // oldest first: [{ start, total, bySubject, planned, plannedBySubject }].
+  // oldest first: [{ start, total, bySubject, planned, plannedBySubject, intended }].
   // total = studied (ticked off); planned = open tasks planned from today on.
+  // intended = every task of the week at its planned length, ticked off or not, missed ones too.
   function weeklyStudy(tasks, today, weeks, startsOn, ahead) {
     const n = (weeks || 10) + (ahead || 0), first = addDays(weekStart(today, startsOn), -7 * ((weeks || 10) - 1));
-    const out = Array.from({ length: n }, (_, i) => ({ start: addDays(first, 7 * i), total: 0, bySubject: {}, planned: 0, plannedBySubject: {} }));
+    const out = Array.from({ length: n }, (_, i) => ({ start: addDays(first, 7 * i), total: 0, bySubject: {}, planned: 0, plannedBySubject: {}, intended: 0 }));
+    const weekOf = date => out[Math.floor(daysBetween(first, date) / 7)];
     const put = (date, subject, minutes, plan) => {
       const i = Math.floor(daysBetween(first, date) / 7);
       if (i < 0 || i >= n) return;
@@ -263,6 +265,10 @@
     for (const e of studyLog(tasks)) put(e.date, e.subject, e.minutes, false);
     for (const t of tasks || []) {
       if (!t.done && validDate(t.date) && t.date >= today && t.minutes > 0) put(t.date, t.subject || '', t.minutes, true);
+      // One ticked off without a planned day counts in the week it was done, as in `total`.
+      const day = validDate(t.date) ? t.date : t.done ? String(t.completed || t.updatedAt || '').slice(0, 10) : null;
+      const w = t.minutes > 0 && validDate(day) ? weekOf(day) : null;
+      if (w) w.intended += t.minutes;
     }
     return out;
   }

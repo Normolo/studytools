@@ -241,12 +241,19 @@ test('subject statistics: weekly hours, study days and work left before exams', 
   ];
   const w = P.weeklyStudy(tasks, '2026-12-18', 2, 1);
   assert.deepStrictEqual(w.map(x => x.start), ['2026-12-07', '2026-12-14']);
-  assert.deepStrictEqual(w[1], { start: '2026-12-14', total: 180, bySubject: { a: 150, b: 30 }, planned: 0, plannedBySubject: {} });
+  assert.deepStrictEqual(w[1], { start: '2026-12-14', total: 180, bySubject: { a: 150, b: 30 }, planned: 0, plannedBySubject: {}, intended: 150 });
   assert.strictEqual(w[0].total, 60);
   const plan = [...tasks, { subject: 'b', minutes: 30, done: false, date: '2026-12-19' }, { subject: 'a', minutes: 60, done: false, date: '2026-12-21' },
     { subject: 'a', minutes: 60, done: false, date: '2026-12-16' }];
   const wp = P.weeklyStudy(plan, '2026-12-18', 1, 1, 2);
   assert.deepStrictEqual(wp.map(x => [x.start, x.total, x.planned]), [['2026-12-14', 180, 30], ['2026-12-21', 0, 60], ['2026-12-28', 0, 0]]);
+  const pa = P.weeklyStudy([
+    { minutes: 60, actual: 90, done: true, date: '2026-12-15' },                  // took longer than planned
+    { minutes: 45, done: false, date: '2026-12-14' },                             // missed: planned, not done
+    { minutes: 30, done: true, date: null, updatedAt: '2026-12-16T10:00:00Z' },   // never planned for a day
+    { minutes: 120, done: false, date: '2026-12-22' }, { minutes: 500, done: false, date: null },
+  ], '2026-12-18', 1, 1, 1);
+  assert.deepStrictEqual(pa.map(x => [x.intended, x.total]), [[135, 120], [120, 0]]);
   assert.deepStrictEqual(P.studyDays(tasks, '2026-12-14', '2026-12-15'), { '2026-12-14': 30, '2026-12-15': 90 });
   const subjects = [{ id: 'a', name: 'Rings', code: 'MAT2201' }, { id: 'b', name: 'OOP' }, { id: 'c', name: 'Old', archived: true }];
   const exams = [{ name: 'Rings Exam', code: 'MAT2201', date: '2027-01-20' }, { name: 'Old', date: '2027-01-02' }];

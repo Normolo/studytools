@@ -708,6 +708,12 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.18.0 — 2026-12-25
+- **Study hours per week** has two lines: **planned hours** (dashed), every task of the week
+  at its planned length, missed ones too, and **actual hours** (solid), the time the
+  ticked-off ones took, up to this week. A task ticked off without a time taken counts for
+  its planned length in both. Point at a week's marks to read both numbers.
+
 ### v0.17.1 — 2026-12-25
 - **Much less work per change.** Changing a task draws only the page you are looking at,
   once; it used to draw all of them, three times or more. The other pages are drawn when you

@@ -566,6 +566,12 @@
   .zoom-grp b { min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
   .zoom-bar .hint { margin: 0; }
   .chart-card .now-line { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .chart-card .wk-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+  .chart-card .wk-line.halo { stroke: var(--card); stroke-width: 5; }
+  .chart-card .wk-line.intended { stroke-dasharray: 2 5; }
+  .chart-card .wk-dot { fill: var(--text); stroke: var(--card); stroke-width: 1.5; pointer-events: none; }
+  .chart-card .wk-dot.intended { fill: var(--card); stroke: var(--text); }
+  .chart-card svg text.sum { stroke: var(--card); stroke-width: 4; paint-order: stroke; pointer-events: none; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
   .chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .chart-legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
@@ -581,6 +587,8 @@
   .heat .h3 { fill: color-mix(in srgb, var(--ds-good) 80%, var(--ds-surface)); }
   .heat .h4 { fill: var(--ds-good); }
   .heat .today { stroke: var(--text); stroke-width: 1.5; }
+  .chart-legend i.wk-key { width: 18px; height: 0; border-radius: 0; background: none; border-top: 2px solid var(--text); }
+  .chart-legend i.wk-key.intended { border-top-style: dashed; }
   @media (max-width: 1100px) { .subj-charts { grid-template-columns: 1fr; } }
   @media (max-width: 720px) { .subj-row .subj-name { flex: 1 1 160px; } .wl-row { grid-template-columns: 1fr 70px; } .wl-row .wl-bar { grid-column: 1 / -1; grid-row: 2; } .wl-row .wl-exam { grid-column: 1 / -1; } }
   @media (max-width: 1100px) {
@@ -3071,13 +3079,13 @@ function zoomGestures(svg, card, today, W, r) {
 }
 
 function chartWeekly(today, W) {
-  const c = chartCard('Study hours per week', 'Ticked-off tasks by subject, for the time they took (or the time planned). Right of the dashed line: what is planned and not done yet.');
+  const c = chartCard('Study hours per week', 'Bars: ticked-off tasks by subject, for the time they took (or the time planned), and faded, what is planned and not done yet. Lines: all the hours planned for each week against the hours done.');
   const r = weeklyRange(W), n = r.past, ahead = r.ahead, slots = n + ahead;
   c.append(zoomControls(c, today, W, r));
   const weeks = P.weeklyStudy(data.tasks, today, n, data.settings.weekStartsOn, ahead);
-  if (!weeks.some(w => w.total || w.planned)) { c.append(el('div', 'empty', `Nothing ticked off or planned in these ${slots} weeks yet.`)); return c; }
+  if (!weeks.some(w => w.total || w.planned || w.intended)) { c.append(el('div', 'empty', `Nothing ticked off or planned in these ${slots} weeks yet.`)); return c; }
   const H = 270, L = 40, T = 26, B = 24, ch = H - T - B;
-  const max = Math.max(60, ...weeks.map(w => w.total + w.planned));
+  const max = Math.max(60, ...weeks.map(w => Math.max(w.total + w.planned, w.intended)));
   const step = [1, 2, 3, 5, 10, 15, 20].find(h => max / 60 / h <= 5) || 30;
   const top = Math.ceil(max / 60 / step) * step;
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, width: W, role: 'img', 'aria-label': 'Study hours per week, done and planned' });
@@ -3088,7 +3096,8 @@ function chartWeekly(today, W) {
   const slot = (W - L) / weeks.length, bw = Math.max(1, Math.min(40, slot * 0.66));
   const every = Math.ceil(52 / slot);   // a date label every few weeks when zoomed out
   const order = [...data.subjects.map(s => s.id), ''];
-  const used = new Set();
+  const used = new Set(), sums = [];
+  const yOf = min => T + ch - min / 60 / top * ch, xOf = i => L + (i + 0.5) * slot;
   svg.append(svgEl('rect', { x: L, y: 0, width: W - L, height: H, fill: 'transparent' }));   // catches the wheel between bars
   weeks.forEach((w, i) => {
     const x = L + i * slot + (slot - bw) / 2;
@@ -3102,18 +3111,34 @@ function chartWeekly(today, W) {
         svg.append(svgTip(r, `${subjName(id)}: ${P.fmtLength(m)} ${plan ? 'planned' : 'studied'}, week of ${fmtDayMon(w.start)}`));
       }
     }
-    if ((w.total || w.planned) && slot >= 34) svg.append(svgEl('text', { x: x + bw / 2, y: y - 4, 'text-anchor': 'middle' }, hoursLabel(w.total + w.planned)));
+    // The bar's total goes just above it, or above the planned point when that is in the way.
+    const py = yOf(w.intended), ly = py < y + 6 && py > y - 22 ? py - 9 : y - (i < n ? 9 : 4);
+    if ((w.total || w.planned) && slot >= 34) sums.push(svgEl('text', { x: x + bw / 2, y: Math.min(ly, y - 4), 'text-anchor': 'middle', class: 'sum' }, hoursLabel(w.total + w.planned)));
     if ((i - (n - 1)) % every === 0) svg.append(svgEl('text', { x: x + bw / 2, y: H - 6, 'text-anchor': 'middle' }, fmtDayMon(w.start)));
   });
   // The dashed line: weeks gone by on its left; this week and the ones ahead on its right.
   const lx = L + (n - 1) * slot;
   svg.append(svgEl('line', { x1: lx, x2: lx, y1: 4, y2: T + ch, class: 'now-line' }),
     svgEl('text', { x: lx - 6, y: 12, 'text-anchor': 'end' }, 'Done'), svgEl('text', { x: lx + 6, y: 12 }, ahead ? 'This week and planned' : 'This week'));
+  // Planned (dashed, hollow points) and actual hours (solid); actual stops at this week.
+  const line = (cls, ws, val) => {
+    const pts = ws.map((w, i) => [xOf(i), yOf(val(w))]);
+    for (const k of ['halo', cls]) svg.append(svgEl('polyline', { points: pts.map(p => p.join(',')).join(' '), class: 'wk-line ' + k }));
+    if (slot >= 14) for (const [x, y] of pts) svg.append(svgEl('circle', { cx: x, cy: y, r: 3.5, class: 'wk-dot ' + cls }));
+  };
+  line('intended', weeks, w => w.intended);
+  line('actual', weeks.slice(0, n), w => w.total);
+  svg.append(...sums);
+  weeks.forEach((w, i) => {
+    const tip = `Week of ${fmtDayMon(w.start)}: ${P.fmtLength(w.intended)} planned` + (i < n ? `, ${P.fmtLength(w.total)} actual${i === n - 1 ? ' so far' : ''}` : '');
+    for (const v of i < n ? [w.intended, w.total] : [w.intended]) svg.append(svgTip(svgEl('circle', { cx: xOf(i), cy: yOf(v), r: Math.min(9, slot / 2), fill: 'transparent' }), tip));
+  });
   svg.style.touchAction = 'pan-y';
   zoomGestures(svg, c, today, W, r);
   c.append(svg);
   const lg = el('div', 'chart-legend');
   for (const id of order.filter(x => used.has(x))) { const sp = el('span', subjCls(id)); sp.append(el('i'), document.createTextNode(subjName(id))); lg.append(sp); }
+  for (const [cls, name] of [['intended', 'Planned hours'], ['actual', 'Actual hours']]) { const sp = el('span'); sp.append(el('i', 'wk-key ' + cls), document.createTextNode(name)); lg.append(sp); }
   const pl = el('span', 'sx'); const pi = el('i', 'plan'); pl.append(pi, document.createTextNode('Faded: planned, not done yet')); lg.append(pl);
   c.append(lg);
   return c;
