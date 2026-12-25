@@ -708,6 +708,10 @@ Normolo/design-system, then run `/design-language:design-sync` here.
 
 ## Changelog
 
+### v0.18.1 — 2026-12-25
+- **Study days** has more contrast: empty days are a plain grey square, the four shades
+  of green are further apart, and a key under the chart shows them from none to 3 h or more.
+
 ### v0.18.0 — 2026-12-25
 - **Study hours per week** has two lines: **planned hours** (dashed), every task of the week
   at its planned length, missed ones too, and **actual hours** (solid), the time the
